@@ -197,7 +197,7 @@ button:disabled{opacity:.45;cursor:not-allowed}
         <button class="secondary" id="previewSoundButton" type="button">Preview sound</button>
         <button class="primary" id="saveSettingsButton" type="button">Save settings</button>
       </div>
-      <p class="api-status" id="settingsStatus">Settings are stored in this page until saved to your database.</p>
+      <p class="api-status" id="settingsStatus">Changes stay on this page until you save them to your database.</p>
     </section>
   </section>
 
@@ -236,7 +236,9 @@ let phaseStartedAt=0,stepElapsedMs=0,remainingAtResumeMs=0,sessionStartedAt=0,pa
 let audioCtx=null,wakeLock=null,volLockTimer=null,preferencesData=null;
 const API_ENDPOINT="https://script.google.com/macros/s/AKfycbywCeKQ1jM6_wHIDKe-hB9BUy9OotO9T8AgR8Ixz8iIMBBgcer4frlo8SuHxPcMoMnH/exec";
 const $=id=>document.getElementById(id);
-const fmt=seconds=>{const n=Math.max(0,Math.ceil(seconds));return Math.floor(n/60)+":"+String(n%60).padStart(2,"0");};
+const fmt=seconds=>{const n=Math.max(0,Math.ceil(Number(seconds)||0));return Math.floor(n/60)+":"+String(n%60).padStart(2,"0");};
+const safeSetCount=value=>{const n=Number(value);return Number.isFinite(n)&&n>0?Math.min(100,Math.floor(n)):1;};
+const safeSeconds=value=>{const n=Number(value);return Number.isFinite(n)&&n>0?Math.min(86400,n):0;};
 function escapeHtml(v){return String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
 
 function switchTab(tab){
@@ -281,18 +283,18 @@ async function releaseWakeLock(){if(wakeLock){try{await wakeLock.release();}catc
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"&&currentStep()&&!paused)requestWakeLock();});
 
 function buildExecutionSteps(data){
-  const out=[],globalPrep=Math.max(0,Number(data.timer_rules?.prepare_sec??0)),includeFinalRest=data.timer_rules?.rest_after_final_set===true;
+  const out=[],globalPrep=safeSeconds(data.timer_rules?.prepare_sec??0),includeFinalRest=data.timer_rules?.rest_after_final_set===true;
   (data.sections||[]).forEach((section,si)=>{
     if(section.optional)return;
     (section.items||[]).forEach((item,ii)=>{
       if(item.optional)return;
-      const id=si+":"+ii,sets=Math.max(1,Number(item.sets||1)),timed=Number(item.duration_sec||item.hold_sec||0),reps=Number(item.reps||0);
+      const id=si+":"+ii,sets=safeSetCount(item.sets??1),timed=safeSeconds(item.duration_sec||item.hold_sec||0),rawReps=Number(item.reps||0),reps=Number.isFinite(rawReps)&&rawReps>0?rawReps:0;
       const estimatedWork=timed||Math.max(20,reps*4);
       for(let set=1;set<=sets;set++){
-        const prep=Number(item.prepare_sec??globalPrep);
+        const prep=safeSeconds(item.prepare_sec??globalPrep);
         if(prep>0)out.push({phase:"prepare",name:"Get ready",detail:item.exercise+" · Set "+set+" of "+sets,duration:prep,estimate:prep,exerciseId:id});
-        out.push({phase:"work",name:item.exercise,detail:(sets>1?"Set "+set+" of "+sets+" · ":"")+(reps?"Target "+reps+" reps":timed?"Timed hold":"Complete when ready")+(item.notes?" · "+item.notes:""),duration:timed,estimate:estimatedWork,manual:!timed,exerciseId:id,exerciseName:item.exercise,sectionName:section.name,setNumber:set,totalSets:sets,prepareDuration:prep,restDuration:Math.max(0,Number(item.rest_sec||0))});
-        const rest=Math.max(0,Number(item.rest_sec||0));
+        out.push({phase:"work",name:item.exercise,detail:(sets>1?"Set "+set+" of "+sets+" · ":"")+(reps?"Target "+reps+" reps":timed?"Timed hold":"Complete when ready")+(item.notes?" · "+item.notes:""),duration:timed,estimate:estimatedWork,manual:!timed,exerciseId:id,exerciseName:item.exercise,sectionName:section.name,setNumber:set,totalSets:sets,prepareDuration:prep,restDuration:safeSeconds(item.rest_sec||0)});
+        const rest=safeSeconds(item.rest_sec||0);
         if(rest>0&&(set<sets||includeFinalRest))out.push({phase:"rest",name:"Rest",detail:"Recovery before the next set",duration:rest,estimate:rest,exerciseId:id,exerciseName:item.exercise});
       }
     });
@@ -308,7 +310,7 @@ function renderPlan(){
   $("duration").textContent=has?(workout.target_duration_min||60)+" min":"—";
   const sections=has?workout.sections:[];let exercises=0,sets=0;
   $("planSections").innerHTML=sections.map(section=>{
-    const items=(section.items||[]).filter(i=>!i.optional);exercises+=items.length;sets+=items.reduce((n,i)=>n+Math.max(1,Number(i.sets||1)),0);
+    const items=(section.items||[]).filter(i=>!i.optional);exercises+=items.length;sets+=items.reduce((n,i)=>n+safeSetCount(i.sets??1),0);
     const rows=items.map((item,i)=>{
       const target=item.duration_sec||item.hold_sec?fmt(item.duration_sec||item.hold_sec):(item.sets||1)+" × "+(item.reps||"—");
       return '<div class="exercise"><div class="exercise-num">'+(i+1)+'</div><div class="exercise-main"><div class="exercise-name">'+escapeHtml(item.exercise)+'</div><div class="exercise-note">'+escapeHtml(item.notes||"")+'</div></div><div class="exercise-target">'+target+'</div></div>';
@@ -395,7 +397,8 @@ function beginStep(){
 }
 function advanceStep(){stepIndex++;if(stepIndex>=steps.length){finishWorkout();return;}playSound("end");beginStep();}
 function finishWorkout(){
-  stopClock();releaseWakeLock();$("timerPanel").classList.remove("active");$("startButton").disabled=false;
+  stopClock();releaseWakeLock();stepIndex=-1;paused=false;stepElapsedMs=0;phaseStartedAt=0;sessionStartedAt=0;pausedTotalMs=0;pauseStartedAt=0;lastCountdownSecond=null;
+  $("timerPanel").classList.remove("active");$("startButton").disabled=false;
   $("timerBar").style.width="100%";playSound("end");
   alert("Workout timer completed. No workout feedback or performance data has been saved.");
   switchTab("setup");
@@ -465,7 +468,7 @@ function moveCurrentExerciseLater(){
     const nextWork=steps[nextWorkIndex];
     let insertAt=nextWorkIndex;
     while(insertAt<steps.length&&steps[insertAt].exerciseId===nextId)insertAt++;
-    const restSeconds=Math.max(0,Number(nextWork.restDuration||s.restDuration||0));
+    const restSeconds=safeSeconds(nextWork.restDuration||s.restDuration||0);
     const transition=[];
     if(restSeconds>0){
       transition.push({
@@ -521,7 +524,7 @@ function renderFeedbackForm(){
   $("feedbackExercises").innerHTML=(workout.sections||[]).filter(section=>!section.optional).map((section,si)=>
     '<div class="feedback-section-label">'+escapeHtml(section.name)+'</div>'+
     (section.items||[]).filter(item=>!item.optional).map((item,ii)=>{
-      const sets=Math.max(1,Number(item.sets||1)),timed=Number(item.duration_sec||item.hold_sec||0);
+      const sets=safeSetCount(item.sets??1),timed=safeSeconds(item.duration_sec||item.hold_sec||0);
       const target=timed?fmt(timed)+" timed":(item.reps||"—")+" reps";
       const profile=(exerciseProfilesData?.exercises||[]).find(p=>normalizeExerciseName(p.name)===normalizeExerciseName(item.exercise));
       const latest=profile?.latest_performance||null;
@@ -643,6 +646,7 @@ async function testApiConnection(){
 }
 async function loadCurrentPlan(){
   const b=$("loadPlanButton"),st=$("planStatus"),apiKey=$("apiKeyInput").value.trim();
+  if(currentStep()){st.className="api-status error";st.textContent="Finish or end the active timer before reloading the workout plan.";return;}
   if(!apiKey){st.className="api-status error";st.textContent="Enter your API key first.";return;}
   b.disabled=true;b.textContent="Loading…";st.className="api-status";st.textContent="Reading current plan and saved timer settings…";
   try{
@@ -652,7 +656,7 @@ async function loadCurrentPlan(){
       apiRequest({action:"read",path:"progress/exercise-profiles.json",apiKey}),
       apiRequest({action:"read",path:"recovery/latest-recovery.json",apiKey})
     ]);
-    exerciseProfilesData=profileData?.content||null;
+    exerciseProfilesData=profileData?.content||null;feedbackFormLoadedFor=null;
     const latestRecovery=recoveryData?.content||{};
     window.latestRecoveryForFeedback=latestRecovery;
     const incoming=planData?.content;
