@@ -60,8 +60,8 @@ button:disabled{opacity:.45;cursor:not-allowed}
 .feedback-exercise{background:var(--surface);border:1px solid var(--line);border-radius:12px;margin:7px 0;overflow:hidden}
 .feedback-exercise-head{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 12px;cursor:pointer;list-style:none}
 .feedback-exercise-head::-webkit-details-marker{display:none}
-.feedback-exercise-head:after{content:"＋";color:var(--muted);font-size:16px}
-.feedback-exercise[open] .feedback-exercise-head:after{content:"−"}
+.feedback-exercise-head:after{content:"Edit";color:var(--accent);font-size:10px;font-weight:750;border:1px solid var(--line);border-radius:6px;padding:4px 7px}
+.feedback-exercise[open] .feedback-exercise-head:after{content:"Hide"}
 .feedback-exercise[open] .feedback-exercise-head{border-bottom:1px solid var(--line)}
 .feedback-exercise-title{font-size:13px;font-weight:800}
 .feedback-exercise-meta{font-size:10px;color:var(--muted);margin-top:3px}
@@ -75,7 +75,17 @@ button:disabled{opacity:.45;cursor:not-allowed}
 .feedback-difficulty .feedback-field input{padding:7px;margin-top:3px}
 .feedback-actions{display:flex;gap:9px;margin:16px 0}
 .feedback-actions button{flex:1}
-.feedback-preview{white-space:pre-wrap;overflow-wrap:anywhere;background:#07101c;border:1px solid var(--line);border-radius:12px;padding:13px;color:#c9e5f6;font-size:11px;max-height:360px;overflow:auto}
+.feedback-preview{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:12px;font-size:12px;max-height:520px;overflow:auto}
+.review-title{font-size:13px;font-weight:850;color:var(--accent);margin:13px 0 7px}
+.review-line{display:flex;justify-content:space-between;gap:12px;padding:6px 0;border-bottom:1px solid var(--line)}
+.review-line strong{text-align:right;overflow-wrap:anywhere}
+.review-empty{color:var(--muted);font-weight:500}
+.review-filled{color:var(--green);font-weight:750}
+.review-exercise{padding:8px 0;border-bottom:1px solid var(--line)}
+.review-exercise-title{font-weight:800;margin-bottom:5px}
+.review-set{display:grid;grid-template-columns:48px 1fr 1fr 1fr;gap:5px;padding:5px 0;font-size:11px;color:var(--muted)}
+.review-extra{display:flex;gap:14px;flex-wrap:wrap;padding-top:6px;font-size:11px;color:var(--muted)}
+@media(max-width:430px){.review-set{grid-template-columns:42px 1fr 1fr}.review-set span:last-child{grid-column:2/4}}
 @media(max-width:430px){.feedback-grid{grid-template-columns:1fr}.feedback-set{grid-template-columns:65px minmax(0,1fr) minmax(0,1fr);gap:6px;padding:9px}.feedback-set input{padding:8px;font-size:12px}}
 .view-section .api-test{margin-top:0}
 .timer.active{display:block}
@@ -211,9 +221,9 @@ button:disabled{opacity:.45;cursor:not-allowed}
       <label class="feedback-field" style="margin-top:12px">Pain or discomfort<textarea id="feedbackDiscomfort" rows="2" placeholder="Where, what kind, and whether it affected exercise. Write 'none' if there was no discomfort."></textarea></label>
       <label class="feedback-field" style="margin-top:12px">Additional notes<textarea id="feedbackNotes" rows="3" placeholder="Technique, modifications, energy or anything else…"></textarea></label>
     </div>
-    <div class="feedback-actions"><button class="secondary" id="feedbackPreviewButton" type="button">Review feedback</button><button class="primary" id="feedbackSaveButton" type="button" disabled>Save pending feedback</button></div>
+    <div class="feedback-actions"><button class="secondary" id="feedbackPreviewButton" type="button">Review</button><button class="primary" id="feedbackSaveButton" type="button" disabled>Submit feedback</button></div>
     <p class="api-status" id="feedbackStatus">Feedback is separate from the timer and is never saved automatically.</p>
-    <pre id="feedbackPreview" class="feedback-preview" style="display:none"></pre>
+    <div id="feedbackPreview" class="feedback-preview" style="display:none"></div>
   </section>
 
 </main>
@@ -478,7 +488,7 @@ function normalizeExerciseName(name){
 }
 function renderFeedbackForm(){
   if(!workout)return;
-  $("feedbackDate").value=workout.date||localDateString();$("feedbackName").value=workout.name||"";
+  $("feedbackDate").value=localDateString();$("feedbackName").value=workout.name||"";
   ["feedbackEnergy","feedbackStamina","feedbackSoreness"].forEach(fillRatingOptions);
   const priorRecovery=window.latestRecoveryForFeedback||{};
   if(priorRecovery.energy!=null)$("feedbackEnergy").value=String(priorRecovery.energy);
@@ -498,7 +508,7 @@ function renderFeedbackForm(){
     }).join("")
   ).join("");
   feedbackFormLoadedFor=(workout.date||"")+"|"+(workout.name||"");
-  feedbackDraft=null;$("feedbackSaveButton").disabled=true;$("feedbackSaveButton").textContent="Save pending feedback";$("feedbackPreview").style.display="none";
+  feedbackDraft=null;$("feedbackSaveButton").disabled=true;$("feedbackSaveButton").textContent="Submit feedback";$("feedbackPreview").style.display="none";
   $("feedbackStatus").className="api-status";$("feedbackStatus").textContent="All sets are preselected. Untick any set you did not complete.";
 }
 function buildFeedbackDraft(){
@@ -518,7 +528,7 @@ function buildFeedbackDraft(){
     const difficulty=card.querySelector(".fb-difficulty").value,notes=card.querySelector(".fb-notes").value.trim();
     if(difficulty!=="")ex.difficulty=Number(difficulty);if(notes)ex.notes=notes;exercises.push(ex);
   });
-  if(!exercises.length)throw Error("Mark at least one completed set before reviewing.");
+  
   const recovery={};
   [["energy","feedbackEnergy"],["stamina","feedbackStamina"],["muscle_soreness","feedbackSoreness"]].forEach(([key,id])=>{const v=$(id).value;if(v!=="")recovery[key]=Number(v);});
   const discomfort=$("feedbackDiscomfort").value.trim(),notes=$("feedbackNotes").value.trim();
@@ -533,9 +543,38 @@ $("feedbackExercises").addEventListener("input",invalidateFeedbackPreview);
 $("feedbackExercises").addEventListener("change",invalidateFeedbackPreview);
 ["feedbackDate","feedbackName","feedbackEnergy","feedbackStamina","feedbackSoreness","feedbackDiscomfort","feedbackNotes"].forEach(id=>$(id).addEventListener("input",invalidateFeedbackPreview));
 ["feedbackEnergy","feedbackStamina","feedbackSoreness"].forEach(id=>$(id).addEventListener("change",invalidateFeedbackPreview));
+function reviewValue(value){return value!==""&&value!==null&&value!==undefined?escapeHtml(String(value)):'<span class="review-empty">Not entered</span>';}
+function buildFeedbackReview(){
+  const cards=[...document.querySelectorAll("#feedbackExercises .feedback-exercise")];
+  const exerciseHtml=cards.map(card=>{
+    const sets=[...card.querySelectorAll(".feedback-set")].map(row=>{
+      const checked=row.querySelector(".fb-done").checked;
+      const reps=row.querySelector(".fb-reps")?.value.trim()||"";
+      const duration=row.querySelector(".fb-duration")?.value.trim()||"";
+      const load=row.querySelector(".fb-load").value.trim();
+      return '<div class="review-set"><strong>Set '+row.dataset.set+'</strong><span>'+(checked?'<span class="review-filled">Completed</span>':'<span class="review-empty">Unticked</span>')+'</span><span>'+(card.dataset.timed==='true'?'Duration: ':'Reps: ')+reviewValue(card.dataset.timed==='true'?duration:reps)+'</span><span>Load: '+reviewValue(load)+(load?' kg':'')+'</span></div>';
+    }).join("");
+    const difficulty=card.querySelector(".fb-difficulty").value,notes=card.querySelector(".fb-notes").value.trim();
+    return '<section class="review-exercise"><div class="review-exercise-title">'+escapeHtml(card.dataset.exerciseName)+'</div>'+sets+'<div class="review-extra"><span>Difficulty: '+reviewValue(difficulty)+(difficulty?'/10':'')+'</span><span>Notes: '+reviewValue(notes)+'</span></div></section>';
+  }).join("");
+  const fields=[["Energy","feedbackEnergy"],["Stamina","feedbackStamina"],["Muscle soreness","feedbackSoreness"]];
+  const recoveryHtml=fields.map(([label,id])=>'<div class="review-line"><span>'+label+'</span><strong>'+reviewValue($(id).value)+($(id).value?'/10':'')+'</strong></div>').join("")
+    +'<div class="review-line"><span>Pain / discomfort</span><strong>'+reviewValue($("feedbackDiscomfort").value.trim())+'</strong></div>'
+    +'<div class="review-line"><span>Additional notes</span><strong>'+reviewValue($("feedbackNotes").value.trim())+'</strong></div>';
+  return '<div class="review-title">Review before submitting</div><div class="review-line"><span>Workout date</span><strong>'+escapeHtml($("feedbackDate").value||localDateString())+'</strong></div><div class="review-line"><span>Workout</span><strong>'+escapeHtml($("feedbackName").value.trim()||workout.name||"Workout")+'</strong></div><div class="review-title">Exercise details</div>'+(exerciseHtml||'<p>No exercise sets listed.</p>')+'<div class="review-title">Recovery & notes</div>'+recoveryHtml+'<p class="feedback-help">“Not entered” fields are optional and will be left out. Unticked sets will not be submitted. Check prefilled values carefully.</p>';
+}
 $("feedbackPreviewButton").addEventListener("click",()=>{
-  try{feedbackDraft=buildFeedbackDraft();$("feedbackPreview").textContent=JSON.stringify(feedbackDraft,null,2);$("feedbackPreview").style.display="block";$("feedbackSaveButton").disabled=false;$("feedbackStatus").className="api-status success";$("feedbackStatus").textContent="Review the entries below. Nothing has been saved yet.";}
-  catch(e){feedbackDraft=null;$("feedbackSaveButton").disabled=true;$("feedbackStatus").className="api-status error";$("feedbackStatus").textContent=e.message;}
+  try{
+    feedbackDraft=buildFeedbackDraft();
+    $("feedbackPreview").innerHTML=buildFeedbackReview();
+    $("feedbackPreview").style.display="block";
+    $("feedbackSaveButton").disabled=false;
+    $("feedbackStatus").className="api-status success";
+    $("feedbackStatus").textContent="Review the filled and unfilled fields below. Nothing has been submitted yet.";
+  }catch(e){
+    feedbackDraft=null;$("feedbackSaveButton").disabled=true;
+    $("feedbackStatus").className="api-status error";$("feedbackStatus").textContent=e.message;
+  }
 });
 $("feedbackSaveButton").addEventListener("click",async()=>{
   const b=$("feedbackSaveButton"),st=$("feedbackStatus"),apiKey=$("apiKeyInput").value.trim();
@@ -544,11 +583,11 @@ $("feedbackSaveButton").addEventListener("click",async()=>{
   b.disabled=true;b.textContent="Saving…";st.className="api-status";st.textContent="Checking the pending feedback inbox…";
   try{
     const existing=await apiRequest({action:"read",path:"feedback/pending-feedback.json",apiKey}),prior=existing?.content;
-    if(prior?.status==="pending"&&prior?.feedback&&!confirm("There is already unprocessed feedback in the inbox. Replace it? The previous pending feedback will be overwritten.")){b.disabled=false;b.textContent="Save pending feedback";return;}
+    if(prior?.status==="pending"&&prior?.feedback&&!confirm("There is already unprocessed feedback in the inbox. Replace it? The previous pending feedback will be overwritten.")){b.disabled=false;b.textContent="Submit feedback";return;}
     const payload={schema_version:1,status:"pending",updated_at:new Date().toISOString(),feedback:feedbackDraft,policy:"Latest unprocessed feedback only; process before replacing. Not a permanent workout diary."};
     await apiRequest({action:"write",path:"feedback/pending-feedback.json",content:payload,apiKey});
     st.className="api-status success";st.textContent="Feedback saved to your private database inbox. No progression files have been changed.";b.textContent="Saved";$("feedbackSaveButton").disabled=true;
-  }catch(e){st.className="api-status error";st.textContent="Could not save feedback: "+e.message;b.disabled=false;b.textContent="Save pending feedback";}
+  }catch(e){st.className="api-status error";st.textContent="Could not save feedback: "+e.message;b.disabled=false;b.textContent="Submit feedback";}
 });
 async function apiRequest(payload){
   const r=await fetch(API_ENDPOINT,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify(payload),redirect:"follow",cache:"no-store"});
