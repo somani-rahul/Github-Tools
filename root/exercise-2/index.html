@@ -39,10 +39,14 @@ button{font:inherit;cursor:pointer}.app{max-width:820px;margin:auto}.top{display
   <div class="demo"><span class="dot"></span> DEMO PREVIEW · DATABASE NOT CONNECTED</div>
   <section class="api-test" aria-live="polite">
     <div class="api-test-head">
-      <div class="api-test-title">Backend connection test</div>
+      <div class="api-test-title">Backend connection</div>
       <button id="apiTestButton" type="button">Test connection</button>
     </div>
-    <p class="api-status" id="apiStatus">Not tested yet. Tap the button to check browser access to the API.</p>
+    <p class="api-status" id="apiStatus">Connection test available.</p>
+    <label for="apiKeyInput" style="display:block;font-size:12px;color:var(--muted);margin:12px 0 6px">Private API key</label>
+    <input id="apiKeyInput" type="password" autocomplete="off" placeholder="Enter your Apps Script API key" style="width:100%;padding:12px;border-radius:9px;border:1px solid var(--line);background:var(--bg);color:var(--text);font:inherit;font-size:13px">
+    <button id="loadPlanButton" type="button" style="margin-top:10px;width:100%">Load current workout from database</button>
+    <p class="api-status" id="planStatus">Your key is used only for this page session and is not saved.</p>
   </section>
 
   <section class="hero" aria-label="Workout overview">
@@ -269,7 +273,71 @@ async function testApiConnection() {
     button.disabled = false;
   }
 }
+
 $("apiTestButton").addEventListener("click", testApiConnection);
+
+async function loadCurrentPlan() {
+  const button = $("loadPlanButton");
+  const status = $("planStatus");
+  const apiKey = $("apiKeyInput").value.trim();
+
+  if (!apiKey) {
+    status.className = "api-status error";
+    status.textContent = "Enter your API key first.";
+    return;
+  }
+
+  button.disabled = true;
+  button.textContent = "Loading…";
+  status.className = "api-status";
+  status.textContent = "Reading plans/current-plan.json…";
+
+  try {
+    const response = await fetch(API_ENDPOINT, {
+      method: "POST",
+      headers: { "Content-Type": "text/plain;charset=utf-8" },
+      body: JSON.stringify({
+        action: "read",
+        path: "plans/current-plan.json",
+        apiKey: apiKey
+      }),
+      redirect: "follow",
+      cache: "no-store"
+    });
+
+    if (!response.ok) throw new Error("HTTP " + response.status);
+    const result = await response.json();
+    if (!result.success) throw new Error(result.error || "API request failed.");
+    if (!result.data || !result.data.content) throw new Error("The API returned no workout plan.");
+
+    workout = result.data.content;
+    renderPlan();
+
+    const hasPlan = Array.isArray(workout.sections) &&
+      workout.sections.some(section => Array.isArray(section.items) && section.items.length);
+
+    const badge = document.querySelector(".demo");
+    if (badge) {
+      badge.innerHTML = '<span class="dot"></span> ' +
+        (hasPlan ? "LIVE DATABASE · PLAN LOADED" : "DATABASE CONNECTED · NO ACTIVE PLAN");
+      badge.style.borderColor = hasPlan ? "#27664f" : "#705d30";
+      badge.style.background = hasPlan ? "#17382f" : "#352b19";
+      badge.style.color = hasPlan ? "#9ce8c9" : "#f5d48e";
+    }
+
+    status.className = "api-status success";
+    status.textContent = hasPlan
+      ? "Workout loaded successfully from your private GitHub database."
+      : "Connected successfully. No active workout is set in the database yet.";
+  } catch (error) {
+    status.className = "api-status error";
+    status.textContent = "Could not load workout: " + (error.message || "Unknown error.");
+  } finally {
+    button.disabled = false;
+    button.textContent = "Load current workout from database";
+  }
+}
+$("loadPlanButton").addEventListener("click", loadCurrentPlan);
 renderPlan();
 </script>
 </body>
