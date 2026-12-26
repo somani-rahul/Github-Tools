@@ -78,6 +78,11 @@ button:disabled{opacity:.45;cursor:not-allowed}
 .review-line{display:flex;justify-content:space-between;gap:12px;padding:6px 0;border-bottom:1px solid var(--line)}
 .review-line strong{text-align:right;overflow-wrap:anywhere}
 .review-empty{color:var(--muted);font-weight:500}
+.review-change{display:inline-block;margin-left:4px;padding:2px 5px;border-radius:5px;font-size:9px;font-weight:800;white-space:nowrap}
+.review-change.is-changed{background:#123b32;color:#66e0b2}
+.review-change.is-unchanged{background:#263449;color:#a9b8ca}
+.review-line strong .review-change{vertical-align:middle}
+.review-set .review-change{display:block;width:max-content;margin:3px 0 0}
 .review-filled{color:var(--green);font-weight:750}
 .review-exercise{padding:8px 0;border-bottom:1px solid var(--line)}
 .review-exercise-title{font-weight:800;margin-bottom:5px}
@@ -286,7 +291,7 @@ function buildExecutionSteps(data){
       for(let set=1;set<=sets;set++){
         const prep=Number(item.prepare_sec??globalPrep);
         if(prep>0)out.push({phase:"prepare",name:"Get ready",detail:item.exercise+" · Set "+set+" of "+sets,duration:prep,estimate:prep,exerciseId:id});
-        out.push({phase:"work",name:item.exercise,detail:(sets>1?"Set "+set+" of "+sets+" · ":"")+(reps?"Target "+reps+" reps":timed?"Timed hold":"Complete when ready")+(item.notes?" · "+item.notes:""),duration:timed,estimate:estimatedWork,manual:!timed,exerciseId:id,exerciseName:item.exercise,sectionName:section.name,setNumber:set,totalSets:sets,prepareDuration:prep});
+        out.push({phase:"work",name:item.exercise,detail:(sets>1?"Set "+set+" of "+sets+" · ":"")+(reps?"Target "+reps+" reps":timed?"Timed hold":"Complete when ready")+(item.notes?" · "+item.notes:""),duration:timed,estimate:estimatedWork,manual:!timed,exerciseId:id,exerciseName:item.exercise,sectionName:section.name,setNumber:set,totalSets:sets,prepareDuration:prep,restDuration:Math.max(0,Number(item.rest_sec||0))});
         const rest=Math.max(0,Number(item.rest_sec||0));
         if(rest>0&&(set<sets||includeFinalRest))out.push({phase:"rest",name:"Rest",detail:"Recovery before the next set",duration:rest,estimate:rest,exerciseId:id,exerciseName:item.exercise});
       }
@@ -449,6 +454,7 @@ function moveCurrentExerciseLater(){
   );
 
   // Place the moved sets after the next exercise's complete remaining sequence.
+  // Add a transition rest so the moved exercise never starts immediately.
   const nextWorkIndex=steps.findIndex((item,index)=>
     index>=stepIndex&&item.phase==="work"
   );
@@ -456,9 +462,23 @@ function moveCurrentExerciseLater(){
     steps.push(...moved);
   }else{
     const nextId=steps[nextWorkIndex].exerciseId;
+    const nextWork=steps[nextWorkIndex];
     let insertAt=nextWorkIndex;
     while(insertAt<steps.length&&steps[insertAt].exerciseId===nextId)insertAt++;
-    steps.splice(insertAt,0,...moved);
+    const restSeconds=Math.max(0,Number(nextWork.restDuration||s.restDuration||0));
+    const transition=[];
+    if(restSeconds>0){
+      transition.push({
+        phase:"rest",
+        name:"Rest before next exercise",
+        detail:"Recovery before "+s.exerciseName,
+        duration:restSeconds,
+        estimate:restSeconds,
+        exerciseId:id,
+        exerciseName:s.exerciseName
+      });
+    }
+    steps.splice(insertAt,0,...transition,...moved);
   }
 
   // The current exercise has been removed from this point, so continue forward.
@@ -475,7 +495,7 @@ $("completeSetButton").addEventListener("click",completeCurrentSet);
 $("skipButton").addEventListener("click",skipCurrentStep);
 $("moveLaterButton").addEventListener("click",moveCurrentExerciseLater);
 $("resetButton").addEventListener("click",endWorkout);
-window.addEventListener("beforeunload",e=>{if(currentStep()&&!paused){e.preventDefault();e.returnValue="";}});
+window.addEventListener("beforeunload",e=>{if(currentStep()){e.preventDefault();e.returnValue="";}});
 
 
 let feedbackDraft=null,feedbackFormLoadedFor=null,exerciseProfilesData=null;
@@ -517,6 +537,7 @@ function renderFeedbackForm(){
       return '<article class="feedback-exercise" data-exercise-id="'+si+':'+ii+'" data-exercise-name="'+escapeHtml(item.exercise)+'" data-section="'+escapeHtml(section.name)+'" data-target="'+escapeHtml(target)+'" data-timed="'+(timed>0)+'"><div class="feedback-exercise-head"><div><div class="feedback-exercise-title">'+escapeHtml(item.exercise)+'</div><div class="feedback-exercise-meta">'+sets+' sets · '+escapeHtml(target)+' · '+loadSummary+'</div></div></div>'+rows+'<div class="feedback-difficulty"><label class="feedback-field">Difficulty<select class="fb-difficulty"><option value="">—</option>'+Array.from({length:10},(_,n)=>'<option value="'+(n+1)+'"'+(Number(previousDifficulty)===(n+1)?' selected':'')+'>'+(n+1)+'/10</option>').join("")+'</select></label><label class="feedback-field">Notes<input class="fb-notes" type="text" placeholder="Optional"></label></div></article>';
     }).join("")
   ).join("");
+  document.querySelectorAll("#feedbackView input, #feedbackView select, #feedbackView textarea").forEach(el=>{el.dataset.initialValue=el.value;});
   feedbackFormLoadedFor=(workout.date||"")+"|"+(workout.name||"");
   feedbackDraft=null;$("feedbackSaveButton").disabled=true;$("feedbackSaveButton").textContent="Submit feedback";$("feedbackPreview").style.display="none";
   $("feedbackStatus").className="api-status";$("feedbackStatus").textContent="All sets start selected. Values are prefilled from the plan or previous matching performance; edit anything that differs.";
@@ -554,24 +575,35 @@ $("feedbackExercises").addEventListener("change",invalidateFeedbackPreview);
 ["feedbackDate","feedbackName","feedbackEnergy","feedbackStamina","feedbackSoreness","feedbackDiscomfort","feedbackNotes"].forEach(id=>$(id).addEventListener("input",invalidateFeedbackPreview));
 ["feedbackEnergy","feedbackStamina","feedbackSoreness"].forEach(id=>$(id).addEventListener("change",invalidateFeedbackPreview));
 function reviewValue(value){return value!==""&&value!==null&&value!==undefined?escapeHtml(String(value)):'<span class="review-empty">Not entered</span>';}
+function reviewStatus(el){
+  const initial=el?.dataset?.initialValue??"";
+  const current=el?.value??"";
+  const changed=String(current)!==String(initial);
+  return '<span class="review-change '+(changed?'is-changed':'is-unchanged')+'">'+(changed?'Changed':'Unchanged')+'</span>';
+}
+function reviewField(label,el,suffix=""){
+  const value=el?.value?.trim?.()??"";
+  return '<div class="review-line"><span>'+label+'</span><strong>'+reviewValue(value)+(value?suffix:'')+' '+reviewStatus(el)+'</strong></div>';
+}
 function buildFeedbackReview(){
   const cards=[...document.querySelectorAll("#feedbackExercises .feedback-exercise")];
   const exerciseHtml=cards.map(card=>{
     const sets=[...card.querySelectorAll(".feedback-set")].map(row=>{
       const checked=row.querySelector(".fb-done").checked;
-      const reps=row.querySelector(".fb-reps")?.value.trim()||"";
-      const duration=row.querySelector(".fb-duration")?.value.trim()||"";
-      const load=row.querySelector(".fb-load")?.value?.trim()||"";
-      return '<div class="review-set"><strong>Set '+row.dataset.set+'</strong><span>'+(checked?'<span class="review-filled">Completed</span>':'<span class="review-empty">Unticked</span>')+'</span><span>'+(card.dataset.timed==='true'?'Duration: ':'Reps: ')+reviewValue(card.dataset.timed==='true'?duration:reps)+'</span><span>Load: '+reviewValue(load)+(load?' kg':'')+'</span></div>';
+      const reps=row.querySelector(".fb-reps"),duration=row.querySelector(".fb-duration"),load=row.querySelector(".fb-load");
+      const metric=card.dataset.timed==="true"?duration:reps;
+      const metricLabel=card.dataset.timed==="true"?"Duration":"Reps";
+      return '<div class="review-set"><strong>Set '+row.dataset.set+'</strong><span>'+(checked?'<span class="review-filled">Selected</span>':'<span class="review-empty">Unticked</span>')+'</span><span>'+metricLabel+': '+reviewValue(metric?.value?.trim?.()||"")+' '+reviewStatus(metric)+'</span><span>Load: '+reviewValue(load?.value?.trim?.()||"")+(load?.value?' kg':'')+' '+reviewStatus(load)+'</span></div>';
     }).join("");
-    const difficulty=card.querySelector(".fb-difficulty")?.value||"",notes=card.querySelector(".fb-notes")?.value?.trim()||"";
-    return '<section class="review-exercise"><div class="review-exercise-title">'+escapeHtml(card.dataset.exerciseName)+'</div>'+sets+'<div class="review-extra"><span>Difficulty: '+reviewValue(difficulty)+(difficulty?'/10':'')+'</span><span>Notes: '+reviewValue(notes)+'</span></div></section>';
+    const difficulty=card.querySelector(".fb-difficulty"),notes=card.querySelector(".fb-notes");
+    return '<section class="review-exercise"><div class="review-exercise-title">'+escapeHtml(card.dataset.exerciseName)+'</div>'+sets+'<div class="review-extra">'+reviewField("Difficulty",difficulty,"/10")+reviewField("Notes",notes)+'</div></section>';
   }).join("");
-  const fields=[["Energy","feedbackEnergy"],["Stamina","feedbackStamina"],["Muscle soreness","feedbackSoreness"]];
-  const recoveryHtml=fields.map(([label,id])=>'<div class="review-line"><span>'+label+'</span><strong>'+reviewValue($(id).value)+($(id).value?'/10':'')+'</strong></div>').join("")
-    +'<div class="review-line"><span>Pain / discomfort</span><strong>'+reviewValue($("feedbackDiscomfort").value.trim())+'</strong></div>'
-    +'<div class="review-line"><span>Additional notes</span><strong>'+reviewValue($("feedbackNotes").value.trim())+'</strong></div>';
-  return '<div class="review-title">Review before submitting</div><div class="review-line"><span>Workout date</span><strong>'+escapeHtml($("feedbackDate").value||localDateString())+'</strong></div><div class="review-line"><span>Workout</span><strong>'+escapeHtml($("feedbackName").value.trim()||workout.name||"Workout")+'</strong></div><div class="review-title">Exercise details</div>'+(exerciseHtml||'<p>No exercise sets listed.</p>')+'<div class="review-title">Recovery & notes</div>'+recoveryHtml+'<p class="feedback-help">“Not entered” fields are optional and will be left out. Unticked sets will not be submitted. Check prefilled values carefully.</p>';
+  const recoveryHtml=reviewField("Energy",$("feedbackEnergy"),"/10")
+    +reviewField("Stamina",$("feedbackStamina"),"/10")
+    +reviewField("Muscle soreness",$("feedbackSoreness"),"/10")
+    +reviewField("Pain / discomfort",$("feedbackDiscomfort"))
+    +reviewField("Additional notes",$("feedbackNotes"));
+  return '<div class="review-title">Review before submitting</div>'+reviewField("Workout date",$("feedbackDate"))+reviewField("Workout",$("feedbackName"))+'<div class="review-title">Exercise details</div>'+(exerciseHtml||'<p>No exercise sets listed.</p>')+'<div class="review-title">Recovery & notes</div>'+recoveryHtml+'<p class="feedback-help">Green labels mean you changed the prefilled value. Grey labels mean it is unchanged. Unticked sets will not be submitted; blank fields are optional.</p>';
 }
 $("feedbackPreviewButton").addEventListener("click",()=>{
   try{
