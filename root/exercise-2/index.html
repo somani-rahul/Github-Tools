@@ -164,7 +164,7 @@ button:disabled{opacity:.45;cursor:not-allowed}
 <script>
 let workout=null,steps=[],stepIndex=-1,interval=null,paused=false;
 let phaseStartedAt=0,stepElapsedMs=0,remainingAtResumeMs=0,sessionStartedAt=0,pausedTotalMs=0,pauseStartedAt=0,estimatedTotalSeconds=0,lastCountdownSecond=null;
-let audioCtx=null,wakeLock=null,volLockTimer=null,lastCountdownSecond=null,preferencesData=null;
+let audioCtx=null,wakeLock=null,volLockTimer=null,preferencesData=null;
 const API_ENDPOINT="https://script.google.com/macros/s/AKfycbywCeKQ1jM6_wHIDKe-hB9BUy9OotO9T8AgR8Ixz8iIMBBgcer4frlo8SuHxPcMoMnH/exec";
 const $=id=>document.getElementById(id);
 const fmt=seconds=>{const n=Math.max(0,Math.ceil(seconds));return Math.floor(n/60)+":"+String(n%60).padStart(2,"0");};
