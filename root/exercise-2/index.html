@@ -51,6 +51,26 @@ button:disabled{opacity:.45;cursor:not-allowed}
 .sound-row{display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:12px;color:var(--muted);margin:7px 0}
 .sound-row select{max-width:150px;background:var(--bg);color:var(--text);border:1px solid var(--line);padding:7px;border-radius:8px}
 .sound-row input[type=range]{width:115px;accent-color:var(--accent)}
+.feedback-panel{background:var(--surface);border:1px solid var(--line);border-radius:15px;padding:15px;margin:12px 0}
+.feedback-heading{font-size:14px;font-weight:800;margin-bottom:12px}
+.feedback-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.feedback-field{display:block;color:var(--muted);font-size:12px;line-height:1.5}
+.feedback-field input,.feedback-field select,.feedback-field textarea,.feedback-set input{display:block;width:100%;margin-top:5px;padding:10px;border:1px solid var(--line);border-radius:9px;background:var(--bg);color:var(--text);font:inherit;font-size:13px;min-width:0}
+.feedback-help{font-size:12px;color:var(--muted);line-height:1.5;margin:10px 0 0}
+.feedback-exercise{background:var(--surface);border:1px solid var(--line);border-radius:15px;margin:12px 0;overflow:hidden}
+.feedback-exercise-head{padding:14px;border-bottom:1px solid var(--line)}
+.feedback-exercise-title{font-size:14px;font-weight:800}
+.feedback-exercise-meta{font-size:11px;color:var(--muted);margin-top:4px}
+.feedback-set{display:grid;grid-template-columns:70px minmax(0,1fr) minmax(0,1fr);gap:8px;align-items:end;padding:10px 12px;border-bottom:1px solid var(--line)}
+.feedback-set:last-child{border-bottom:0}
+.feedback-set-check{display:flex;align-items:center;gap:6px;min-height:38px;font-size:12px;color:var(--text)}
+.feedback-set-check input{width:17px;height:17px;accent-color:var(--green)}
+.feedback-set label{font-size:10px;color:var(--muted)}
+.feedback-difficulty{padding:10px 12px;border-top:1px solid var(--line)}
+.feedback-actions{display:flex;gap:9px;margin:16px 0}
+.feedback-actions button{flex:1}
+.feedback-preview{white-space:pre-wrap;overflow-wrap:anywhere;background:#07101c;border:1px solid var(--line);border-radius:12px;padding:13px;color:#c9e5f6;font-size:11px;max-height:360px;overflow:auto}
+@media(max-width:430px){.feedback-grid{grid-template-columns:1fr}.feedback-set{grid-template-columns:65px minmax(0,1fr) minmax(0,1fr);gap:6px;padding:9px}.feedback-set input{padding:8px;font-size:12px}}
 .view-section .api-test{margin-top:0}
 .timer.active{display:block}
 @media(max-width:480px){.timer-stats{gap:5px}.timer-stat{padding:9px 4px}.timer-stat strong{font-size:16px}.tab-btn{font-size:12px;padding:11px 6px}}
@@ -71,6 +91,7 @@ button:disabled{opacity:.45;cursor:not-allowed}
   <nav class="tab-nav" aria-label="Exercise 2.0 sections">
     <button class="tab-btn active" id="tabSetupBtn" type="button">⚙️ Setup & Data</button>
     <button class="tab-btn" id="tabWorkoutBtn" type="button">🏋️ Workout Timer</button>
+    <button class="tab-btn" id="tabFeedbackBtn" type="button">📝 Workout Feedback</button>
   </nav>
 
   <section class="view-section active" id="setupView">
@@ -160,6 +181,35 @@ button:disabled{opacity:.45;cursor:not-allowed}
       <p class="api-status" id="settingsStatus">Settings are stored in this page until saved to your database.</p>
     </section>
   </section>
+
+  <section class="view-section" id="feedbackView">
+    <div class="hero" style="margin-bottom:16px">
+      <div class="hero-top"><div><div class="date">Independent of the workout timer</div><h2>Workout feedback</h2><div class="date">Record only what you actually completed. Submit whenever convenient.</div></div><div class="tag">FEEDBACK</div></div>
+    </div>
+    <div class="feedback-panel">
+      <div class="feedback-heading">Session details</div>
+      <div class="feedback-grid">
+        <label class="feedback-field">Workout date<input id="feedbackDate" type="date"></label>
+        <label class="feedback-field">Session name<input id="feedbackName" type="text" placeholder="Workout name"></label>
+      </div>
+      <p class="feedback-help">Tick only completed sets. Enter actual reps and load; leave unknown values blank.</p>
+    </div>
+    <div id="feedbackExercises"></div>
+    <div class="feedback-panel">
+      <div class="feedback-heading">Recovery & session check-in</div>
+      <div class="feedback-grid">
+        <label class="feedback-field">Energy (optional)<select id="feedbackEnergy"><option value="">Not provided</option></select></label>
+        <label class="feedback-field">Stamina (optional)<select id="feedbackStamina"><option value="">Not provided</option></select></label>
+        <label class="feedback-field">Muscle soreness (optional)<select id="feedbackSoreness"><option value="">Not provided</option></select></label>
+      </div>
+      <label class="feedback-field" style="margin-top:12px">Pain or discomfort<textarea id="feedbackDiscomfort" rows="2" placeholder="Where, what kind, and whether it affected exercise. Write 'none' if there was no discomfort."></textarea></label>
+      <label class="feedback-field" style="margin-top:12px">Additional notes<textarea id="feedbackNotes" rows="3" placeholder="Technique, modifications, energy or anything else…"></textarea></label>
+    </div>
+    <div class="feedback-actions"><button class="secondary" id="feedbackPreviewButton" type="button">Review feedback</button><button class="primary" id="feedbackSaveButton" type="button" disabled>Save pending feedback</button></div>
+    <p class="api-status" id="feedbackStatus">Feedback is separate from the timer and is never saved automatically.</p>
+    <pre id="feedbackPreview" class="feedback-preview" style="display:none"></pre>
+  </section>
+
 </main>
 <script>
 let workout=null,steps=[],stepIndex=-1,interval=null,paused=false;
@@ -173,11 +223,14 @@ function escapeHtml(v){return String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;",
 function switchTab(tab){
   $("setupView").classList.toggle("active",tab==="setup");
   $("workoutView").classList.toggle("active",tab==="workout");
+  $("feedbackView").classList.toggle("active",tab==="feedback");
   $("tabSetupBtn").classList.toggle("active",tab==="setup");
   $("tabWorkoutBtn").classList.toggle("active",tab==="workout");
+  $("tabFeedbackBtn").classList.toggle("active",tab==="feedback");
 }
 $("tabSetupBtn").addEventListener("click",()=>switchTab("setup"));
 $("tabWorkoutBtn").addEventListener("click",()=>{if(workout)switchTab("workout");else{$("planStatus").textContent="Load an active workout in Setup & Data first.";switchTab("setup");}});
+$("tabFeedbackBtn").addEventListener("click",()=>{if(workout){renderFeedbackForm();switchTab("feedback");}else{$("planStatus").textContent="Load an active workout in Setup & Data first.";switchTab("setup");}});
 
 function ensureAudio(){
   const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return null;
@@ -410,6 +463,66 @@ $("moveLaterButton").addEventListener("click",moveCurrentExerciseLater);
 $("resetButton").addEventListener("click",endWorkout);
 window.addEventListener("beforeunload",e=>{if(currentStep()&&!paused){e.preventDefault();e.returnValue="";}});
 
+
+let feedbackDraft=null;
+function localDateString(){const d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");}
+function fillRatingOptions(id){$(id).innerHTML='<option value="">Not provided</option>'+Array.from({length:10},(_,i)=>'<option value="'+(i+1)+'">'+(i+1)+'/10</option>').join("");}
+function renderFeedbackForm(){
+  if(!workout)return;
+  $("feedbackDate").value=workout.date||localDateString();$("feedbackName").value=workout.name||"";
+  ["feedbackEnergy","feedbackStamina","feedbackSoreness"].forEach(fillRatingOptions);
+  $("feedbackExercises").innerHTML=(workout.sections||[]).filter(section=>!section.optional).map((section,si)=>
+    (section.items||[]).filter(item=>!item.optional).map((item,ii)=>{
+      const sets=Math.max(1,Number(item.sets||1)),timed=Number(item.duration_sec||item.hold_sec||0);
+      const target=timed?fmt(timed)+" timed":(item.reps||"—")+" reps";
+      const rows=Array.from({length:sets},(_,n)=>'<div class="feedback-set" data-set="'+(n+1)+'"><label class="feedback-set-check"><input class="fb-done" type="checkbox">Set '+(n+1)+'</label><label>Actual reps<input class="fb-reps" type="number" min="0" step="1" inputmode="numeric" placeholder="Reps"></label><label>Load (kg)<input class="fb-load" type="number" min="0" step="0.25" inputmode="decimal" placeholder="Load"></label></div>').join("");
+      return '<article class="feedback-exercise" data-exercise-id="'+si+':'+ii+'" data-exercise-name="'+escapeHtml(item.exercise)+'" data-section="'+escapeHtml(section.name)+'" data-target="'+escapeHtml(target)+'" data-timed="'+(timed>0)+'"><div class="feedback-exercise-head"><div class="feedback-exercise-title">'+escapeHtml(item.exercise)+'</div><div class="feedback-exercise-meta">'+escapeHtml(section.name)+' · Planned: '+escapeHtml(target)+' · '+sets+' set(s)</div></div>'+rows+'<div class="feedback-difficulty"><label class="feedback-field">Exercise difficulty (optional)<select class="fb-difficulty"><option value="">Not provided</option>'+Array.from({length:10},(_,n)=>'<option value="'+(n+1)+'">'+(n+1)+'/10</option>').join("")+'</select></label><label class="feedback-field" style="margin-top:8px">Exercise notes (optional)<input class="fb-notes" type="text" placeholder="Technique, modifications, etc."></label></div></article>';
+    }).join("")
+  ).join("");
+  feedbackDraft=null;$("feedbackSaveButton").disabled=true;$("feedbackSaveButton").textContent="Save pending feedback";$("feedbackPreview").style.display="none";
+  $("feedbackStatus").className="api-status";$("feedbackStatus").textContent="Tick only completed sets. Partial workouts are supported.";
+}
+function buildFeedbackDraft(){
+  if(!workout)throw Error("Load an active workout first.");
+  const exercises=[];
+  document.querySelectorAll("#feedbackExercises .feedback-exercise").forEach(card=>{
+    const completedSets=[];
+    card.querySelectorAll(".feedback-set").forEach(row=>{
+      if(!row.querySelector(".fb-done").checked)return;
+      const reps=row.querySelector(".fb-reps").value.trim(),load=row.querySelector(".fb-load").value.trim();
+      const entry={set:Number(row.dataset.set)};
+      if(reps!=="")entry.reps=Number(reps);if(load!=="")entry.load_kg=Number(load);
+      completedSets.push(entry);
+    });
+    if(!completedSets.length)return;
+    const ex={name:card.dataset.exerciseName,section:card.dataset.section,completed_sets:completedSets};
+    const difficulty=card.querySelector(".fb-difficulty").value,notes=card.querySelector(".fb-notes").value.trim();
+    if(difficulty!=="")ex.difficulty=Number(difficulty);if(notes)ex.notes=notes;exercises.push(ex);
+  });
+  if(!exercises.length)throw Error("Mark at least one completed set before reviewing.");
+  const recovery={};
+  [["energy","feedbackEnergy"],["stamina","feedbackStamina"],["muscle_soreness","feedbackSoreness"]].forEach(([key,id])=>{const v=$(id).value;if(v!=="")recovery[key]=Number(v);});
+  const discomfort=$("feedbackDiscomfort").value.trim(),notes=$("feedbackNotes").value.trim();
+  if(discomfort)recovery.discomfort=discomfort;if(notes)recovery.notes=notes;
+  return {workout_name:$("feedbackName").value.trim()||workout.name||"Workout",date:$("feedbackDate").value||localDateString(),submitted_at:new Date().toISOString(),exercises,recovery};
+}
+$("feedbackPreviewButton").addEventListener("click",()=>{
+  try{feedbackDraft=buildFeedbackDraft();$("feedbackPreview").textContent=JSON.stringify(feedbackDraft,null,2);$("feedbackPreview").style.display="block";$("feedbackSaveButton").disabled=false;$("feedbackStatus").className="api-status success";$("feedbackStatus").textContent="Review the entries below. Nothing has been saved yet.";}
+  catch(e){feedbackDraft=null;$("feedbackSaveButton").disabled=true;$("feedbackStatus").className="api-status error";$("feedbackStatus").textContent=e.message;}
+});
+$("feedbackSaveButton").addEventListener("click",async()=>{
+  const b=$("feedbackSaveButton"),st=$("feedbackStatus"),apiKey=$("apiKeyInput").value.trim();
+  if(!feedbackDraft){st.className="api-status error";st.textContent="Review the feedback before saving.";return;}
+  if(!apiKey){st.className="api-status error";st.textContent="Go to Setup & Data and enter your private API key first.";return;}
+  b.disabled=true;b.textContent="Saving…";st.className="api-status";st.textContent="Checking the pending feedback inbox…";
+  try{
+    const existing=await apiRequest({action:"read",path:"feedback/pending-feedback.json",apiKey}),prior=existing?.content;
+    if(prior?.status==="pending"&&prior?.feedback&&!confirm("There is already unprocessed feedback in the inbox. Replace it? The previous pending feedback will be overwritten.")){b.disabled=false;b.textContent="Save pending feedback";return;}
+    const payload={schema_version:1,status:"pending",updated_at:new Date().toISOString(),feedback:feedbackDraft,policy:"Latest unprocessed feedback only; process before replacing. Not a permanent workout diary."};
+    await apiRequest({action:"write",path:"feedback/pending-feedback.json",content:payload,apiKey});
+    st.className="api-status success";st.textContent="Feedback saved to your private database inbox. No progression files have been changed.";b.textContent="Saved";$("feedbackSaveButton").disabled=true;
+  }catch(e){st.className="api-status error";st.textContent="Could not save feedback: "+e.message;b.disabled=false;b.textContent="Save pending feedback";}
+});
 async function apiRequest(payload){
   const r=await fetch(API_ENDPOINT,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify(payload),redirect:"follow",cache:"no-store"});
   if(!r.ok)throw Error("HTTP "+r.status);const j=await r.json();if(!j.success)throw Error(j.error||"API request failed");return j.data;
