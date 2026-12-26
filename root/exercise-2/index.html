@@ -235,7 +235,8 @@ $("startButton").addEventListener("click",startWorkout);
 $("pauseButton").addEventListener("click",()=>{paused=!paused;updateTimer();});
 $("skipButton").addEventListener("click",()=>{if(stepIndex>=0)advance();});
 $("resetButton").addEventListener("click",endWorkout);
-$("reloadButton").addEventListener("click",()=>{if(interval && !confirm("Reload the preview? This will end the active timer."))return;stopTimer();workout=DEMO_WORKOUT;
+$("reloadButton").addEventListener("click",()=>{if(interval && !confirm("Reload the preview? This will end the active timer."))return;stopTimer();workout=DEMO_WORKOUT;renderPlan();$("timerPanel").classList.remove("active");$("startButton").disabled=false;});
+
 const API_ENDPOINT = "https://script.google.com/macros/s/AKfycbywCeKQ1jM6_wHIDKe-hB9BUy9OotO9T8AgR8Ixz8iIMBBgcer4frlo8SuHxPcMoMnH/exec";
 
 async function testApiConnection() {
@@ -247,34 +248,28 @@ async function testApiConnection() {
   status.textContent = "Contacting Exercise 2.0 API…";
 
   try {
-    const response = await fetch(API_ENDPOINT, {
+    const response = await fetch(API_ENDPOINT + "?action=ping", {
       method: "GET",
       redirect: "follow",
       cache: "no-store"
     });
-
     if (!response.ok) throw new Error("HTTP " + response.status);
-
     const result = await response.json();
     if (!result.success || !result.data || result.data.service !== "Exercise 2.0 API") {
       throw new Error(result.error || "Unexpected API response.");
     }
-
     status.className = "api-status success";
-    status.textContent = "Browser connection successful. The API endpoint is reachable. GitHub access was verified separately from Apps Script.";
+    status.textContent = "Browser connection successful. The API endpoint is reachable.";
     button.textContent = "Test again";
   } catch (error) {
     status.className = "api-status error";
-    status.textContent = "Connection test failed: " + (error.message || "Browser request blocked or unavailable.") + " Please share this message.";
+    status.textContent = "Connection test failed: " + (error.message || "Browser request blocked or unavailable.") + ". Please share this message.";
     button.textContent = "Retry";
   } finally {
     button.disabled = false;
   }
 }
-
 $("apiTestButton").addEventListener("click", testApiConnection);
-
-renderPlan();$("timerPanel").classList.remove("active");$("startButton").disabled=false;});
 renderPlan();
 </script>
 </body>
