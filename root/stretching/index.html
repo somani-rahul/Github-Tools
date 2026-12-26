@@ -74,6 +74,14 @@
     .is-preparing #progressBar { background: var(--prep); }
     .is-resting #progressBar { background: var(--rest); }
 
+
+    .stretch-visual{margin:18px auto 20px;max-width:520px;background:linear-gradient(145deg,#172b42,#142437);border:1px solid rgba(56,189,248,.28);border-radius:16px;padding:12px;overflow:hidden}
+    .stretch-visual svg{display:block;width:100%;height:auto;max-height:230px}
+    .visual-caption{font-size:.78rem;color:var(--muted);text-align:center;margin:5px 0 2px;letter-spacing:.04em;text-transform:uppercase;font-weight:700}
+    .current-desc{max-width:540px}
+    .queue-item{gap:12px}
+    @media(max-width:480px){.current-time{font-size:4.6rem}.stretch-visual{margin:14px auto 18px;padding:8px}}
+
     /* Upcoming Highlight */
     .upcoming-box {
       background: rgba(56, 189, 248, 0.1); border: 1px solid rgba(56, 189, 248, 0.3);
@@ -172,6 +180,7 @@
 
       <span class="current-name" id="currentName">Select areas to begin</span>
       <div class="current-desc" id="currentDesc">Go to Setup to build your routine.</div>
+      <div class="stretch-visual" id="stretchVisual" aria-label="Illustration of the current stretch"><div class="visual-caption">Movement guide</div></div>
       
       <div class="current-time" id="currentTime">00:00</div>
       <div class="progress-container"><div id="progressBar"></div></div>
@@ -375,6 +384,38 @@
       ]
     }
   ];
+
+
+  // --- Exercise illustrations: simple, high-contrast movement guides ---
+  function stretchIllustration(name) {
+    const n=String(name||"").toLowerCase();
+    const commonStart='<svg viewBox="0 0 320 180" role="img" aria-label="Stretch movement illustration" xmlns="http://www.w3.org/2000/svg"><defs><marker id="arr" markerWidth="7" markerHeight="7" refX="5" refY="3" orient="auto"><path d="M0 0 L6 3 L0 6" fill="none" stroke="#facc15" stroke-width="1.2"/></marker></defs><path d="M12 151 H308" stroke="#38516a" stroke-width="2" stroke-dasharray="5 6"/>';
+    const person=(body,arms,legs,head='M150 35a13 13 0 1 0 26 0a13 13 0 1 0-26 0')=>'<g fill="none" stroke="#d9e9f7" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"><path d="'+body+'"/><path d="'+arms+'"/><path d="'+legs+'"/></g><path d="'+head+'" fill="#d9e9f7"/>';
+    let drawing='',label='CONTROLLED MOVEMENT';
+    if(/neck|chin tuck|levator|lateral neck/.test(n)){
+      label='NECK · GENTLE RANGE';drawing=person('M163 58 L163 112','M163 72 L122 93 M163 72 L205 93','M163 112 L137 151 M163 112 L190 151','M151 27a13 13 0 1 0 25 0a13 13 0 1 0-25 0')+'<path d="M181 24 Q205 31 193 51" fill="none" stroke="#facc15" stroke-width="3" marker-end="url(#arr)"/>';
+    }else if(/wrist|prayer|forearm/.test(n)){
+      label='WRISTS & FOREARMS';drawing=person('M155 62 L155 104','M155 72 L112 91 L83 83 M155 72 L198 91 L227 83','M155 104 L133 151 M155 104 L178 151')+'<path d="M72 82 Q58 68 73 55 M238 82 Q252 68 237 55" fill="none" stroke="#facc15" stroke-width="3" marker-end="url(#arr)"/>';
+    }else if(/cat.cow|thoracic|cobra|hollow/.test(n)){
+      label='SPINE · MOVE SLOWLY';
+      if(/cobra/.test(n)) drawing='<g fill="none" stroke="#d9e9f7" stroke-width="9" stroke-linecap="round"><path d="M65 132 L165 132 Q195 130 208 98 L222 73"/><path d="M208 98 L244 130 M165 132 L138 151 M105 132 L82 151"/></g><circle cx="230" cy="64" r="12" fill="#d9e9f7"/><path d="M205 91 Q195 72 211 53" fill="none" stroke="#facc15" stroke-width="3" marker-end="url(#arr)"/>';
+      else drawing='<g fill="none" stroke="#d9e9f7" stroke-width="8" stroke-linecap="round"><path d="M65 102 L145 102 L220 102"/><path d="M80 102 L65 145 M220 102 L238 145 M145 102 L130 145"/><path d="M145 102 Q170 66 198 90"/></g><circle cx="232" cy="89" r="12" fill="#d9e9f7"/><path d="M118 72 Q155 35 194 72" fill="none" stroke="#facc15" stroke-width="3" marker-end="url(#arr)"/>';
+    }else if(/shoulder|chest|lat stretch|side bend|scapula|rotator/.test(n)){
+      label='SHOULDERS & CHEST';drawing=person('M163 58 L163 112','M163 72 L119 47 L91 68 M163 72 L206 100 L236 82','M163 112 L137 151 M163 112 L190 151')+'<path d="M83 57 Q96 35 118 43" fill="none" stroke="#facc15" stroke-width="3" marker-end="url(#arr)"/>';
+    }else if(/hip|figure.4|adductor|squat/.test(n)){
+      label='HIPS & GLUTES';
+      if(/squat/.test(n))drawing=person('M163 58 L163 95','M163 70 L123 92 M163 70 L203 92','M163 95 L126 122 L103 122 M163 95 L200 122 L223 122');
+      else drawing=person('M163 58 L163 100','M163 72 L121 96 M163 72 L205 96','M163 100 L127 130 L103 151 M163 100 L201 128 L225 151')+'<path d="M118 130 Q105 111 126 101" fill="none" stroke="#facc15" stroke-width="3" marker-end="url(#arr)"/>';
+    }else if(/quad|hamstring|forward fold|calf|ankle|toe|dead hang|leg/.test(n)){
+      label='LEGS & ANKLES';
+      if(/forward fold|hamstring/.test(n))drawing=person('M163 58 L191 99','M172 68 L132 93 M172 68 L215 98','M191 99 L153 145 M191 99 L227 145');
+      else if(/calf/.test(n))drawing=person('M163 58 L163 112','M163 72 L125 91 M163 72 L201 91','M163 112 L125 151 M163 112 L205 128 L245 128')+'<path d="M258 43 V151" stroke="#7892ad" stroke-width="5"/>';
+      else drawing=person('M163 58 L163 112','M163 72 L125 91 M163 72 L201 91','M163 112 L137 151 M163 112 L190 151')+'<path d="M185 148 Q215 137 204 112" fill="none" stroke="#facc15" stroke-width="3" marker-end="url(#arr)"/>';
+    }else{
+      label='STRETCH · BREATHE & HOLD';drawing=person('M163 58 L163 112','M163 72 L119 93 M163 72 L207 93','M163 112 L137 151 M163 112 L190 151');
+    }
+    return commonStart+drawing+'<text x="160" y="171" fill="#8fb0ca" font-size="9" text-anchor="middle" letter-spacing="1.5">'+label+'</text></svg>';
+  }
 
   // --- Audio Engine & Volume Safety Lock ---
   const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
@@ -644,6 +685,7 @@
 
     document.getElementById('currentName').textContent = isPrep ? "GET READY" : currentItem.name;
     document.getElementById('currentDesc').textContent = isPrep ? "Find a clear space and get comfortable before the timer starts." : currentItem.desc;
+    document.getElementById('stretchVisual').innerHTML = isPrep ? '<div class="visual-caption">Get ready · Find a comfortable position</div>'+stretchIllustration('ready') : (currentItem.isRest ? '<div class="visual-caption">Recovery · Relax and breathe</div>'+stretchIllustration('rest') : '<div class="visual-caption">Movement guide · '+currentItem.name.replace(/&/g,'&amp;').replace(/</g,'&lt;')+'</div>'+stretchIllustration(currentItem.name));
     document.getElementById('currentTime').textContent = formatTime(timeLeft);
     
     const totalDuration = sequence.reduce((acc, curr) => acc + curr.dur, 0) + 10;
