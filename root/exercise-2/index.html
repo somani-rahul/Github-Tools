@@ -230,7 +230,7 @@ function switchTab(tab){
 }
 $("tabSetupBtn").addEventListener("click",()=>switchTab("setup"));
 $("tabWorkoutBtn").addEventListener("click",()=>{if(workout)switchTab("workout");else{$("planStatus").textContent="Load an active workout in Setup & Data first.";switchTab("setup");}});
-$("tabFeedbackBtn").addEventListener("click",()=>{if(workout){renderFeedbackForm();switchTab("feedback");}else{$("planStatus").textContent="Load an active workout in Setup & Data first.";switchTab("setup");}});
+$("tabFeedbackBtn").addEventListener("click",()=>{if(workout){const signature=(workout.date||"")+"|"+(workout.name||"");if(feedbackFormLoadedFor!==signature)renderFeedbackForm();switchTab("feedback");}else{$("planStatus").textContent="Load an active workout in Setup & Data first.";switchTab("setup");}});
 
 function ensureAudio(){
   const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return null;
@@ -464,7 +464,7 @@ $("resetButton").addEventListener("click",endWorkout);
 window.addEventListener("beforeunload",e=>{if(currentStep()&&!paused){e.preventDefault();e.returnValue="";}});
 
 
-let feedbackDraft=null;
+let feedbackDraft=null,feedbackFormLoadedFor=null;
 function localDateString(){const d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");}
 function fillRatingOptions(id){$(id).innerHTML='<option value="">Not provided</option>'+Array.from({length:10},(_,i)=>'<option value="'+(i+1)+'">'+(i+1)+'/10</option>').join("");}
 function renderFeedbackForm(){
@@ -480,6 +480,8 @@ function renderFeedbackForm(){
     }).join("")
   ).join("");
   document.querySelectorAll("#feedbackExercises .feedback-exercise[data-timed=\"true\"] .fb-duration-wrap").forEach(el=>el.style.display="block");
+  feedbackFormLoadedFor=(workout.date||"")+"|"+(workout.name||"");
+  document.querySelectorAll("#feedbackExercises .feedback-exercise[data-timed=\"true\"] .fb-reps").forEach(el=>el.parentElement.style.display="none");
   feedbackDraft=null;$("feedbackSaveButton").disabled=true;$("feedbackSaveButton").textContent="Save pending feedback";$("feedbackPreview").style.display="none";
   $("feedbackStatus").className="api-status";$("feedbackStatus").textContent="Tick only completed sets. Partial workouts are supported.";
 }
@@ -507,6 +509,14 @@ function buildFeedbackDraft(){
   if(discomfort)recovery.discomfort=discomfort;if(notes)recovery.notes=notes;
   return {workout_name:$("feedbackName").value.trim()||workout.name||"Workout",date:$("feedbackDate").value||localDateString(),submitted_at:new Date().toISOString(),exercises,recovery};
 }
+function invalidateFeedbackPreview(){
+  feedbackDraft=null;$("feedbackSaveButton").disabled=true;$("feedbackPreview").style.display="none";
+  $("feedbackStatus").className="api-status";$("feedbackStatus").textContent="Feedback changed. Review it again before saving.";
+}
+$("feedbackExercises").addEventListener("input",invalidateFeedbackPreview);
+$("feedbackExercises").addEventListener("change",invalidateFeedbackPreview);
+["feedbackDate","feedbackName","feedbackEnergy","feedbackStamina","feedbackSoreness","feedbackDiscomfort","feedbackNotes"].forEach(id=>$(id).addEventListener("input",invalidateFeedbackPreview));
+["feedbackEnergy","feedbackStamina","feedbackSoreness"].forEach(id=>$(id).addEventListener("change",invalidateFeedbackPreview));
 $("feedbackPreviewButton").addEventListener("click",()=>{
   try{feedbackDraft=buildFeedbackDraft();$("feedbackPreview").textContent=JSON.stringify(feedbackDraft,null,2);$("feedbackPreview").style.display="block";$("feedbackSaveButton").disabled=false;$("feedbackStatus").className="api-status success";$("feedbackStatus").textContent="Review the entries below. Nothing has been saved yet.";}
   catch(e){feedbackDraft=null;$("feedbackSaveButton").disabled=true;$("feedbackStatus").className="api-status error";$("feedbackStatus").textContent=e.message;}
