@@ -16,6 +16,13 @@ button{font:inherit;cursor:pointer}.app{max-width:820px;margin:auto}.top{display
 .actions{display:flex;gap:10px;margin-top:20px}.primary,.secondary{border:0;border-radius:12px;padding:14px 16px;font-weight:800;font-size:14px}.primary{background:var(--accent);color:#071521;flex:1}.secondary{background:var(--surface2);border:1px solid var(--line);color:var(--text)}.primary:disabled{opacity:.4;cursor:not-allowed}
 .timer{display:none;background:var(--surface);border:1px solid var(--line);border-radius:20px;padding:22px;margin-top:18px;text-align:center}.timer.active{display:block}.timer-label{color:var(--muted);font-size:11px;letter-spacing:1px;text-transform:uppercase}.timer-name{font-size:22px;font-weight:800;margin:10px 0 5px}.timer-detail{color:var(--muted);font-size:13px}.clock{font-size:64px;line-height:1.1;font-weight:850;font-variant-numeric:tabular-nums;color:var(--accent);margin:24px 0 16px}.bar{height:7px;background:#2a3a50;border-radius:9px;overflow:hidden}.bar>div{height:100%;width:0;background:var(--accent);transition:width .2s}.timer-controls{display:flex;gap:9px;margin-top:20px}.timer-controls button{flex:1}.timer-progress{font-size:12px;color:var(--muted);margin-top:15px}
 .notice{font-size:11px;color:var(--muted);line-height:1.5;text-align:center;margin:18px 8px 0}.empty{display:none;border:1px dashed var(--line);border-radius:15px;padding:25px;text-align:center;color:var(--muted);font-size:13px;line-height:1.5}
+
+.api-test{margin-top:14px;padding:14px 15px;background:var(--surface);border:1px solid var(--line);border-radius:14px}
+.api-test-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.api-test-title{font-size:13px;font-weight:750}
+.api-test button{border:1px solid #34536b;background:#1b354b;color:var(--accent);border-radius:9px;padding:9px 12px;font-size:12px;font-weight:750}
+.api-status{font-size:12px;color:var(--muted);line-height:1.5;margin:9px 0 0}
+.api-status.success{color:var(--green)}.api-status.error{color:var(--danger)}
 @media(max-width:480px){body{padding:15px 12px 30px}.hero{padding:17px}.stats{gap:7px}.stat{padding:10px}.stat strong{font-size:17px}.exercise{padding:12px}.actions{position:sticky;bottom:8px;background:linear-gradient(transparent,var(--bg) 25%);padding-top:12px}.clock{font-size:58px}}
 </style>
 </head>
@@ -30,6 +37,13 @@ button{font:inherit;cursor:pointer}.app{max-width:820px;margin:auto}.top{display
   <h1 class="heading">Today's workout</h1>
   <p class="subheading">Your planned session, organised and ready to go.</p>
   <div class="demo"><span class="dot"></span> DEMO PREVIEW · DATABASE NOT CONNECTED</div>
+  <section class="api-test" aria-live="polite">
+    <div class="api-test-head">
+      <div class="api-test-title">Backend connection test</div>
+      <button id="apiTestButton" type="button">Test connection</button>
+    </div>
+    <p class="api-status" id="apiStatus">Not tested yet. Tap the button to check browser access to the API.</p>
+  </section>
 
   <section class="hero" aria-label="Workout overview">
     <div class="hero-top">
@@ -221,7 +235,46 @@ $("startButton").addEventListener("click",startWorkout);
 $("pauseButton").addEventListener("click",()=>{paused=!paused;updateTimer();});
 $("skipButton").addEventListener("click",()=>{if(stepIndex>=0)advance();});
 $("resetButton").addEventListener("click",endWorkout);
-$("reloadButton").addEventListener("click",()=>{if(interval && !confirm("Reload the preview? This will end the active timer."))return;stopTimer();workout=DEMO_WORKOUT;renderPlan();$("timerPanel").classList.remove("active");$("startButton").disabled=false;});
+$("reloadButton").addEventListener("click",()=>{if(interval && !confirm("Reload the preview? This will end the active timer."))return;stopTimer();workout=DEMO_WORKOUT;
+const API_ENDPOINT = "https://script.google.com/macros/s/AKfycbywCeKQ1jM6_wHIDKe-hB9BUy9OotO9T8AgR8Ixz8iIMBBgcer4frlo8SuHxPcMoMnH/exec";
+
+async function testApiConnection() {
+  const button = $("apiTestButton");
+  const status = $("apiStatus");
+  button.disabled = true;
+  button.textContent = "Testing…";
+  status.className = "api-status";
+  status.textContent = "Contacting Exercise 2.0 API…";
+
+  try {
+    const response = await fetch(API_ENDPOINT, {
+      method: "GET",
+      redirect: "follow",
+      cache: "no-store"
+    });
+
+    if (!response.ok) throw new Error("HTTP " + response.status);
+
+    const result = await response.json();
+    if (!result.success || !result.data || result.data.service !== "Exercise 2.0 API") {
+      throw new Error(result.error || "Unexpected API response.");
+    }
+
+    status.className = "api-status success";
+    status.textContent = "Browser connection successful. The API endpoint is reachable. GitHub access was verified separately from Apps Script.";
+    button.textContent = "Test again";
+  } catch (error) {
+    status.className = "api-status error";
+    status.textContent = "Connection test failed: " + (error.message || "Browser request blocked or unavailable.") + " Please share this message.";
+    button.textContent = "Retry";
+  } finally {
+    button.disabled = false;
+  }
+}
+
+$("apiTestButton").addEventListener("click", testApiConnection);
+
+renderPlan();$("timerPanel").classList.remove("active");$("startButton").disabled=false;});
 renderPlan();
 </script>
 </body>
