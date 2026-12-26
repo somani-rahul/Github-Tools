@@ -38,7 +38,7 @@ button:disabled{opacity:.45;cursor:not-allowed}
 .tab-btn.active{background:var(--accent);color:#071521}
 .view-section{display:none}.view-section.active{display:block}
 .settings-toggle-wrap{position:relative;display:flex;justify-content:flex-end;margin:12px 0 0;z-index:5}
-.settings-toggle{display:inline-flex;align-items:center;gap:8px;padding:10px 13px;font-size:13px}
+.settings-toggle{display:inline-flex;align-items:center;justify-content:center;width:42px;height:42px;padding:0;font-size:20px}
 .settings-toggle span{font-size:17px;line-height:1}
 .timer-settings{position:absolute;top:calc(100% + 8px);right:0;width:min(360px,calc(100vw - 24px));margin:0;padding:15px;background:var(--surface2);border:1px solid var(--line);border-radius:13px;box-shadow:0 16px 38px #0008;z-index:20}
 #timerSettingsPanel[hidden]{display:none}
@@ -164,7 +164,7 @@ button:disabled{opacity:.45;cursor:not-allowed}
       </div>
     </div>
     <button class="primary" id="startButton" disabled>Start workout</button>
-    <div class="settings-toggle-wrap"><button class="secondary settings-toggle" id="timerSettingsToggle" type="button" aria-expanded="false" aria-controls="timerSettingsPanel"><span aria-hidden="true">⚙</span> Timer settings</button>
+    <div class="settings-toggle-wrap"><button class="secondary settings-toggle" id="timerSettingsToggle" type="button" aria-label="Timer settings" title="Timer settings" aria-expanded="false" aria-controls="timerSettingsPanel"><span aria-hidden="true">⚙</span></button>
     <section class="timer-settings" id="timerSettingsPanel" hidden>
       <h3>Timer settings</h3>
       <div class="timer-setting-row"><label for="soundOption">Sound cues</label>
@@ -185,7 +185,7 @@ button:disabled{opacity:.45;cursor:not-allowed}
         <button class="secondary" id="previewSoundButton" type="button">Preview sound</button>
         <button class="primary" id="saveSettingsButton" type="button">Save settings</button>
       </div>
-      <p class="api-status" id="settingsStatus">Changes stay on this page until you save them to your database.</p>
+      <p class="api-status" id="settingsStatus">Your changes have not been saved yet.</p>
     </section></div>
     <section class="timer" id="timerPanel" aria-live="polite">
       <div class="timer-stats">
@@ -710,13 +710,13 @@ async function loadCurrentPlan(){
 async function saveTimerSettings(){
   const b=$("saveSettingsButton"),st=$("settingsStatus"),apiKey=$("apiKeyInput").value.trim();
   if(!apiKey){st.className="api-status error";st.textContent="Go to Setup & Data and enter your API key first.";return;}
-  b.disabled=true;b.textContent="Saving…";st.className="api-status";st.textContent="Saving timer settings to profile/preferences.json…";
+  b.disabled=true;b.textContent="Saving…";st.className="api-status";st.textContent="Saving…";
   try{
     if(!preferencesData)preferencesData=(await apiRequest({action:"read",path:"profile/preferences.json",apiKey}))?.content||{};
     const updated={...preferencesData,timer_settings:{...(preferencesData.timer_settings||{}),sound_style:$("soundOption").value,volume:Number($("volumeSlider").value)}};
     await apiRequest({action:"write",path:"profile/preferences.json",content:updated,apiKey});
-    preferencesData=updated;st.className="api-status success";st.textContent="Timer settings saved to your private GitHub database.";
-  }catch(e){st.className="api-status error";st.textContent="Could not save settings: "+e.message+" If the API reports an unsupported action, its doPost write handler needs to be enabled.";}
+    preferencesData=updated;st.className="api-status success";st.textContent="Settings saved successfully.";
+  }catch(e){st.className="api-status error";st.textContent="Could not save settings. Please try again."; }
   finally{b.disabled=false;b.textContent="Save settings";}
 }
 $("apiTestButton").addEventListener("click",testApiConnection);
@@ -728,7 +728,7 @@ $("timerSettingsToggle").addEventListener("click",()=>{
   const willOpen=panel.hidden;
   panel.hidden=!willOpen;
   button.setAttribute("aria-expanded",String(willOpen));
-  button.innerHTML='<span aria-hidden="true">⚙</span> '+(willOpen?"Hide timer settings":"Timer settings");
+  
 });
 renderPlan();
 </script>
