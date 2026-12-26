@@ -481,7 +481,9 @@ function moveCurrentExerciseLater(){
     steps.splice(insertAt,0,...transition,...moved);
   }
 
-  // The current exercise has been removed from this point, so continue forward.
+  // The current step was removed, so move the index back before advancing.
+  // This makes advanceStep() land on the first step after the removed exercise.
+  stepIndex--;
   advanceStep();
 }
 function endWorkout(){
@@ -512,7 +514,9 @@ function renderFeedbackForm(){
   if(priorRecovery.energy!=null)$("feedbackEnergy").value=String(priorRecovery.energy);
   if(priorRecovery.stamina!=null)$("feedbackStamina").value=String(priorRecovery.stamina);
   if(priorRecovery.muscle_soreness!=null)$("feedbackSoreness").value=String(priorRecovery.muscle_soreness);
-  if(Array.isArray(priorRecovery.discomfort)&&priorRecovery.discomfort.length===0)$("feedbackDiscomfort").value="None";
+  const priorDiscomfort=priorRecovery.discomfort;
+  if(Array.isArray(priorDiscomfort))$("feedbackDiscomfort").value=priorDiscomfort.length?priorDiscomfort.join(", "):"None";
+  else if(typeof priorDiscomfort==="string")$("feedbackDiscomfort").value=priorDiscomfort;
   const bodyweightPlan=/bodyweight.only/i.test(workout.notes||"");
   $("feedbackExercises").innerHTML=(workout.sections||[]).filter(section=>!section.optional).map((section,si)=>
     '<div class="feedback-section-label">'+escapeHtml(section.name)+'</div>'+
