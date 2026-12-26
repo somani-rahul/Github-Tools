@@ -219,7 +219,7 @@ function buildExecutionSteps(data){
       for(let set=1;set<=sets;set++){
         const prep=Number(item.prepare_sec??globalPrep);
         if(prep>0)out.push({phase:"prepare",name:"Get ready",detail:item.exercise+" · Set "+set+" of "+sets,duration:prep,estimate:prep,exerciseId:id});
-        out.push({phase:"work",name:item.exercise,detail:(sets>1?"Set "+set+" of "+sets+" · ":"")+(reps?"Target "+reps+" reps":timed?"Timed hold":"Complete when ready")+(item.notes?" · "+item.notes:""),duration:timed,estimate:estimatedWork,manual:!timed,exerciseId:id,exerciseName:item.exercise,sectionName:section.name,setNumber:set,totalSets:sets});
+        out.push({phase:"work",name:item.exercise,detail:(sets>1?"Set "+set+" of "+sets+" · ":"")+(reps?"Target "+reps+" reps":timed?"Timed hold":"Complete when ready")+(item.notes?" · "+item.notes:""),duration:timed,estimate:estimatedWork,manual:!timed,exerciseId:id,exerciseName:item.exercise,sectionName:section.name,setNumber:set,totalSets:sets,prepareDuration:prep});
         const rest=Math.max(0,Number(item.rest_sec||0));
         if(rest>0&&(set<sets||includeFinalRest))out.push({phase:"rest",name:"Rest",detail:"Recovery before the next set",duration:rest,estimate:rest,exerciseId:id,exerciseName:item.exercise});
       }
@@ -349,17 +349,17 @@ function skipCurrentStep(){
 }
 function moveCurrentExerciseLater(){
   const s=currentStep();if(!s||s.phase!=="work"||paused)return;
-  if(!confirm("Move "+s.exerciseName+" after the next exercise? The preparation countdown and remaining sets/rests will move with it."))return;
+  if(!confirm("Move the current and remaining sets of "+s.exerciseName+" after the next exercise? Completed sets will stay where they are."))return;
 
   const id=s.exerciseId;
+
+  // Only collect this exercise from the current set onward. Earlier completed
+  // sets are before stepIndex and remain untouched.
   const moved=steps.slice(stepIndex).filter(item=>item.exerciseId===id);
 
-  // The preparation phase for the current set has already elapsed.
-  // Recreate it so the moved exercise always starts with its ready countdown.
-  const priorPrep=steps.slice(0,stepIndex).reverse().find(item=>
-    item.exerciseId===id&&item.phase==="prepare"
-  );
-  const prepSeconds=Number(priorPrep?.duration ?? workout?.timer_rules?.prepare_sec ?? 0);
+  // The current set's preparation has already elapsed. Re-add it because this
+  // unfinished set will now be performed later. Future sets keep their own prep.
+  const prepSeconds=Math.max(0,Number(s.prepareDuration??0));
   if(prepSeconds>0){
     moved.unshift({
       phase:"prepare",
@@ -371,12 +371,12 @@ function moveCurrentExerciseLater(){
     });
   }
 
-  // Remove only the remaining part of this exercise from the current position onward.
+  // Remove only this exercise's current and future steps.
   steps=steps.slice(0,stepIndex).concat(
     steps.slice(stepIndex).filter(item=>item.exerciseId!==id)
   );
 
-  // Insert after the next exercise's entire set/rest sequence, not just its first set.
+  // Place the moved sets after the next exercise's complete remaining sequence.
   const nextWorkIndex=steps.findIndex((item,index)=>
     index>=stepIndex&&item.phase==="work"
   );
@@ -389,7 +389,7 @@ function moveCurrentExerciseLater(){
     steps.splice(insertAt,0,...moved);
   }
 
-  // Continue with the next step now that the current exercise has been moved.
+  // The current exercise has been removed from this point, so continue forward.
   advanceStep();
 }
 function endWorkout(){
