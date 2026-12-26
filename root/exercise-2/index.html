@@ -163,7 +163,7 @@ button:disabled{opacity:.45;cursor:not-allowed}
 </main>
 <script>
 let workout=null,steps=[],stepIndex=-1,interval=null,paused=false;
-let phaseStartedAt=0,stepElapsedMs=0,remainingAtResumeMs=0,sessionStartedAt=0,pausedTotalMs=0,pauseStartedAt=0,estimatedTotalSeconds=0;
+let phaseStartedAt=0,stepElapsedMs=0,remainingAtResumeMs=0,sessionStartedAt=0,pausedTotalMs=0,pauseStartedAt=0,estimatedTotalSeconds=0,lastCountdownSecond=null;
 let audioCtx=null,wakeLock=null,volLockTimer=null,lastCountdownSecond=null,preferencesData=null;
 const API_ENDPOINT="https://script.google.com/macros/s/AKfycbywCeKQ1jM6_wHIDKe-hB9BUy9OotO9T8AgR8Ixz8iIMBBgcer4frlo8SuHxPcMoMnH/exec";
 const $=id=>document.getElementById(id);
@@ -306,9 +306,11 @@ function tick(){
   const elapsed=currentStepElapsed();
   if(!s.manual){
     const remaining=Math.max(0,Number(s.duration||0)*1000-elapsed);
-    const oldSecond=Math.ceil((Number(s.duration||0)*1000-stepElapsedMs)/1000);
     const newSecond=Math.ceil(remaining/1000);
-    if(newSecond<oldSecond&&newSecond>=1&&newSecond<=3)playSound("tick");
+    // Compare with the previous displayed second, not the fixed elapsed value.
+    // This guarantees one beep per second (3, 2, 1), rather than every 100ms.
+    if(lastCountdownSecond!==null&&newSecond<lastCountdownSecond&&newSecond>=1&&newSecond<=3)playSound("tick");
+    lastCountdownSecond=newSecond;
     if(remaining<=0){stepElapsedMs=Math.max(0,Number(s.duration||0)*1000);advanceStep();return;}
   }
   paintTimer();
@@ -316,7 +318,8 @@ function tick(){
 function beginStep(){
   const s=currentStep();if(!s)return;
   paused=false;stepElapsedMs=0;remainingAtResumeMs=Math.max(0,Number(s.duration||0))*1000;
-  paintTimer();startPhaseClock();
+  lastCountdownSecond=s.manual?null:Math.ceil(Number(s.duration||0));
+  startPhaseClock();paintTimer();
 }
 function advanceStep(){stepIndex++;if(stepIndex>=steps.length){finishWorkout();return;}playSound("end");beginStep();}
 function finishWorkout(){
@@ -338,7 +341,9 @@ function togglePause(){
     paused=true;pauseStartedAt=now;stopClock();paintTimer();
   }else{
     pausedTotalMs+=Math.max(0,Date.now()-pauseStartedAt);
-    paused=false;paintTimer();startPhaseClock();
+    paused=false;
+    // Reset the active phase clock before painting to avoid counting paused time twice.
+    startPhaseClock();paintTimer();
   }
 }
 function completeCurrentSet(){const s=currentStep();if(!s||s.phase!=="work"||!s.manual||paused)return;advanceStep();}
