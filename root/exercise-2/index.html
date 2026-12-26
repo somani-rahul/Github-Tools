@@ -57,22 +57,20 @@ button:disabled{opacity:.45;cursor:not-allowed}
 .feedback-field{display:block;color:var(--muted);font-size:12px;line-height:1.5}
 .feedback-field input,.feedback-field select,.feedback-field textarea,.feedback-set input{display:block;width:100%;margin-top:5px;padding:10px;border:1px solid var(--line);border-radius:9px;background:var(--bg);color:var(--text);font:inherit;font-size:13px;min-width:0}
 .feedback-help{font-size:12px;color:var(--muted);line-height:1.5;margin:10px 0 0}
-.feedback-exercise{background:var(--surface);border:1px solid var(--line);border-radius:12px;margin:7px 0;overflow:hidden}
-.feedback-exercise-head{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 12px;cursor:pointer;list-style:none}
-.feedback-exercise-head::-webkit-details-marker{display:none}
-.feedback-exercise-head:after{content:"Edit";color:var(--accent);font-size:10px;font-weight:750;border:1px solid var(--line);border-radius:6px;padding:4px 7px}
-.feedback-exercise[open] .feedback-exercise-head:after{content:"Hide"}
-.feedback-exercise[open] .feedback-exercise-head{border-bottom:1px solid var(--line)}
+.feedback-exercise{background:var(--surface);border:1px solid var(--line);border-radius:11px;margin:7px 0;overflow:hidden}
+.feedback-exercise-head{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 10px;border-bottom:1px solid var(--line)}
 .feedback-exercise-title{font-size:13px;font-weight:800}
-.feedback-exercise-meta{font-size:10px;color:var(--muted);margin-top:3px}
-.feedback-set{display:grid;grid-template-columns:64px minmax(0,1fr) minmax(0,1fr);gap:7px;align-items:end;padding:7px 10px;border-bottom:1px solid var(--line)}
+.feedback-exercise-meta{font-size:10px;color:var(--muted);margin-top:2px}
+.feedback-set{display:grid;grid-template-columns:54px minmax(0,1fr) minmax(0,1fr) minmax(0,1fr);gap:6px;align-items:end;padding:6px 8px;border-bottom:1px solid var(--line)}
 .feedback-set:last-of-type{border-bottom:0}
-.feedback-set-check{display:flex;align-items:center;gap:5px;min-height:34px;font-size:11px;color:var(--text)}
-.feedback-set-check input{width:17px;height:17px;accent-color:var(--green);margin:0}
-.feedback-set label{font-size:10px;color:var(--muted)}
-.feedback-set input{padding:7px!important;margin-top:3px!important}
-.feedback-difficulty{padding:8px 10px;border-top:1px solid var(--line)}
-.feedback-difficulty .feedback-field input{padding:7px;margin-top:3px}
+.feedback-set-check{display:flex;align-items:center;gap:4px;min-height:32px;font-size:10px;color:var(--text)}
+.feedback-set-check input{width:16px;height:16px;accent-color:var(--green);margin:0}
+.feedback-set label{font-size:9px;color:var(--muted)}
+.feedback-set input{padding:6px!important;margin-top:3px!important;font-size:12px!important}
+.feedback-difficulty{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:8px;padding:7px 9px;border-top:1px solid var(--line)}
+.feedback-difficulty .feedback-field{font-size:10px}
+.feedback-difficulty .feedback-field input,.feedback-difficulty .feedback-field select{padding:6px;margin-top:3px;font-size:12px}
+@media(max-width:430px){.feedback-set{grid-template-columns:52px minmax(0,1fr) minmax(0,1fr);gap:5px}.feedback-set label:last-child{grid-column:2/4}.feedback-difficulty{grid-template-columns:1fr 1.5fr}}
 .feedback-actions{display:flex;gap:9px;margin:16px 0}
 .feedback-actions button{flex:1}
 .feedback-preview{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:12px;font-size:12px;max-height:520px;overflow:auto}
@@ -495,21 +493,33 @@ function renderFeedbackForm(){
   if(priorRecovery.stamina!=null)$("feedbackStamina").value=String(priorRecovery.stamina);
   if(priorRecovery.muscle_soreness!=null)$("feedbackSoreness").value=String(priorRecovery.muscle_soreness);
   if(Array.isArray(priorRecovery.discomfort)&&priorRecovery.discomfort.length===0)$("feedbackDiscomfort").value="None";
+  const bodyweightPlan=/bodyweight.only/i.test(workout.notes||"");
   $("feedbackExercises").innerHTML=(workout.sections||[]).filter(section=>!section.optional).map((section,si)=>
+    '<div class="feedback-section-label">'+escapeHtml(section.name)+'</div>'+
     (section.items||[]).filter(item=>!item.optional).map((item,ii)=>{
       const sets=Math.max(1,Number(item.sets||1)),timed=Number(item.duration_sec||item.hold_sec||0);
       const target=timed?fmt(timed)+" timed":(item.reps||"—")+" reps";
       const profile=(exerciseProfilesData?.exercises||[]).find(p=>normalizeExerciseName(p.name)===normalizeExerciseName(item.exercise));
       const latest=profile?.latest_performance||null;
-      const previousLoad=(latest?.sets||[]).slice().reverse().find(s=>s.load_kg!==undefined&&s.load_kg!==null)?.load_kg;
+      const previousSets=latest?.sets||[];
       const previousDifficulty=latest?.difficulty;
-      const rows=Array.from({length:sets},(_,n)=>'<div class="feedback-set" data-set="'+(n+1)+'"><label class="feedback-set-check"><input class="fb-done" type="checkbox" checked>Set '+(n+1)+'</label><label>'+(timed?'Duration (sec)':'Actual reps')+'<input class="'+(timed?'fb-duration':'fb-reps')+'" type="number" min="0" step="1" inputmode="numeric" placeholder="'+(timed?'Seconds':'Reps')+'"></label><label>Load (kg)<input class="fb-load" type="number" min="0" step="0.25" inputmode="decimal" placeholder="Load"'+(previousLoad!==undefined?' value="'+previousLoad+'"':'')+'></label></div>').join("");
-      return '<details class="feedback-exercise" data-exercise-id="'+si+':'+ii+'" data-exercise-name="'+escapeHtml(item.exercise)+'" data-section="'+escapeHtml(section.name)+'" data-target="'+escapeHtml(target)+'" data-timed="'+(timed>0)+'"><summary class="feedback-exercise-head"><div><div class="feedback-exercise-title">'+escapeHtml(item.exercise)+'</div><div class="feedback-exercise-meta">'+escapeHtml(section.name)+' · '+sets+' sets · '+escapeHtml(target)+(previousLoad!==undefined?' · Previous load: '+previousLoad+' kg':'')+'</div></div></summary>'+rows+'<div class="feedback-difficulty"><label class="feedback-field">Difficulty (1–10)<select class="fb-difficulty"><option value="">Not provided</option>'+Array.from({length:10},(_,n)=>'<option value="'+(n+1)+'"'+(Number(previousDifficulty)===(n+1)?' selected':'')+'>'+(n+1)+'/10</option>').join("")+'</select></label><label class="feedback-field" style="margin-top:6px">Notes (optional)<input class="fb-notes" type="text" placeholder="Technique, modifications, etc."></label></div></details>';
+      const isBodyweight=bodyweightPlan||String(profile?.category||"").startsWith("bodyweight")||/bodyweight/i.test(item.exercise||"");
+      const rows=Array.from({length:sets},(_,n)=>{
+        const previous=previousSets[n]||previousSets[previousSets.length-1]||{};
+        const plannedReps=Number(String(item.reps??"").match(/\d+(?:\.\d+)?/)?.[0]||0);
+        const repValue=timed?"":(previous.reps??(plannedReps||""));
+        const durationValue=timed?(previous.duration_sec??timed):"";
+        const loadValue=isBodyweight?0:(previous.load_kg??item.load_kg??"");
+        return '<div class="feedback-set" data-set="'+(n+1)+'"><label class="feedback-set-check"><input class="fb-done" type="checkbox" checked>Set '+(n+1)+'</label><label>'+(timed?'Duration (sec)':'Reps')+'<input class="'+(timed?'fb-duration':'fb-reps')+'" type="number" min="0" step="1" inputmode="numeric" value="'+(timed?durationValue:repValue)+'" placeholder="'+(timed?'Seconds':'Reps')+'"></label><label>Load (kg)<input class="fb-load" type="number" min="0" step="0.25" inputmode="decimal" value="'+loadValue+'" placeholder="Load"></label></div>';
+      }).join("");
+      const previousLoad=previousSets.slice().reverse().find(s=>s.load_kg!==undefined&&s.load_kg!==null)?.load_kg;
+      const loadSummary=isBodyweight?"Bodyweight · 0 kg":(previousLoad!==undefined?"Previous load: "+previousLoad+" kg":"Load not recorded");
+      return '<article class="feedback-exercise" data-exercise-id="'+si+':'+ii+'" data-exercise-name="'+escapeHtml(item.exercise)+'" data-section="'+escapeHtml(section.name)+'" data-target="'+escapeHtml(target)+'" data-timed="'+(timed>0)+'"><div class="feedback-exercise-head"><div><div class="feedback-exercise-title">'+escapeHtml(item.exercise)+'</div><div class="feedback-exercise-meta">'+sets+' sets · '+escapeHtml(target)+' · '+loadSummary+'</div></div></div>'+rows+'<div class="feedback-difficulty"><label class="feedback-field">Difficulty<select class="fb-difficulty"><option value="">—</option>'+Array.from({length:10},(_,n)=>'<option value="'+(n+1)+'"'+(Number(previousDifficulty)===(n+1)?' selected':'')+'>'+(n+1)+'/10</option>').join("")+'</select></label><label class="feedback-field">Notes<input class="fb-notes" type="text" placeholder="Optional"></label></div></article>';
     }).join("")
   ).join("");
   feedbackFormLoadedFor=(workout.date||"")+"|"+(workout.name||"");
   feedbackDraft=null;$("feedbackSaveButton").disabled=true;$("feedbackSaveButton").textContent="Submit feedback";$("feedbackPreview").style.display="none";
-  $("feedbackStatus").className="api-status";$("feedbackStatus").textContent="All sets are preselected. Untick any set you did not complete.";
+  $("feedbackStatus").className="api-status";$("feedbackStatus").textContent="All sets start selected. Values are prefilled from the plan or previous matching performance; edit anything that differs.";
 }
 function buildFeedbackDraft(){
   if(!workout)throw Error("Load an active workout first.");
@@ -518,14 +528,14 @@ function buildFeedbackDraft(){
     const completedSets=[];
     card.querySelectorAll(".feedback-set").forEach(row=>{
       if(!row.querySelector(".fb-done").checked)return;
-      const reps=row.querySelector(".fb-reps").value.trim(),load=row.querySelector(".fb-load").value.trim(),duration=row.querySelector(".fb-duration")?.value.trim()||"";
+      const reps=row.querySelector(".fb-reps")?.value?.trim()||"",load=row.querySelector(".fb-load")?.value?.trim()||"",duration=row.querySelector(".fb-duration")?.value?.trim()||"";
       const entry={set:Number(row.dataset.set)};
       if(reps!=="")entry.reps=Number(reps);if(load!=="")entry.load_kg=Number(load);if(duration!=="")entry.duration_sec=Number(duration);
       completedSets.push(entry);
     });
     if(!completedSets.length)return;
     const ex={name:card.dataset.exerciseName,section:card.dataset.section,completed_sets:completedSets};
-    const difficulty=card.querySelector(".fb-difficulty").value,notes=card.querySelector(".fb-notes").value.trim();
+    const difficulty=card.querySelector(".fb-difficulty")?.value||"",notes=card.querySelector(".fb-notes")?.value?.trim()||"";
     if(difficulty!=="")ex.difficulty=Number(difficulty);if(notes)ex.notes=notes;exercises.push(ex);
   });
   
@@ -551,10 +561,10 @@ function buildFeedbackReview(){
       const checked=row.querySelector(".fb-done").checked;
       const reps=row.querySelector(".fb-reps")?.value.trim()||"";
       const duration=row.querySelector(".fb-duration")?.value.trim()||"";
-      const load=row.querySelector(".fb-load").value.trim();
+      const load=row.querySelector(".fb-load")?.value?.trim()||"";
       return '<div class="review-set"><strong>Set '+row.dataset.set+'</strong><span>'+(checked?'<span class="review-filled">Completed</span>':'<span class="review-empty">Unticked</span>')+'</span><span>'+(card.dataset.timed==='true'?'Duration: ':'Reps: ')+reviewValue(card.dataset.timed==='true'?duration:reps)+'</span><span>Load: '+reviewValue(load)+(load?' kg':'')+'</span></div>';
     }).join("");
-    const difficulty=card.querySelector(".fb-difficulty").value,notes=card.querySelector(".fb-notes").value.trim();
+    const difficulty=card.querySelector(".fb-difficulty")?.value||"",notes=card.querySelector(".fb-notes")?.value?.trim()||"";
     return '<section class="review-exercise"><div class="review-exercise-title">'+escapeHtml(card.dataset.exerciseName)+'</div>'+sets+'<div class="review-extra"><span>Difficulty: '+reviewValue(difficulty)+(difficulty?'/10':'')+'</span><span>Notes: '+reviewValue(notes)+'</span></div></section>';
   }).join("");
   const fields=[["Energy","feedbackEnergy"],["Stamina","feedbackStamina"],["Muscle soreness","feedbackSoreness"]];
