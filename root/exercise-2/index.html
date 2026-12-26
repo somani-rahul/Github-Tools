@@ -78,11 +78,11 @@ button:disabled{opacity:.45;cursor:not-allowed}
 .review-line{display:flex;justify-content:space-between;gap:12px;padding:6px 0;border-bottom:1px solid var(--line)}
 .review-line strong{text-align:right;overflow-wrap:anywhere}
 .review-empty{color:var(--muted);font-weight:500}
-.review-change{display:inline-block;margin-left:4px;padding:2px 5px;border-radius:5px;font-size:9px;font-weight:800;white-space:nowrap}
-.review-change.is-changed{background:#123b32;color:#66e0b2}
-.review-change.is-unchanged{background:#263449;color:#a9b8ca}
-.review-line strong .review-change{vertical-align:middle}
-.review-set .review-change{display:block;width:max-content;margin:3px 0 0}
+.review-value{display:inline-block;padding:1px 5px;border-radius:5px;font-weight:800;line-height:1.5}
+.review-value.value-changed{color:#66e0b2;background:#123b32}
+.review-value.value-unchanged{color:#79bfff;background:#15324b}
+.review-line strong .review-value{vertical-align:middle}
+.review-set .review-value{margin-top:2px}
 .review-filled{color:var(--green);font-weight:750}
 .review-exercise{padding:8px 0;border-bottom:1px solid var(--line)}
 .review-exercise-title{font-weight:800;margin-bottom:5px}
@@ -575,15 +575,15 @@ $("feedbackExercises").addEventListener("change",invalidateFeedbackPreview);
 ["feedbackDate","feedbackName","feedbackEnergy","feedbackStamina","feedbackSoreness","feedbackDiscomfort","feedbackNotes"].forEach(id=>$(id).addEventListener("input",invalidateFeedbackPreview));
 ["feedbackEnergy","feedbackStamina","feedbackSoreness"].forEach(id=>$(id).addEventListener("change",invalidateFeedbackPreview));
 function reviewValue(value){return value!==""&&value!==null&&value!==undefined?escapeHtml(String(value)):'<span class="review-empty">Not entered</span>';}
-function reviewStatus(el){
+function reviewValueFor(el,value,suffix=""){
+  if(value===""||value===null||value===undefined)return reviewValue(value);
   const initial=el?.dataset?.initialValue??"";
-  const current=el?.value??"";
-  const changed=String(current)!==String(initial);
-  return '<span class="review-change '+(changed?'is-changed':'is-unchanged')+'">'+(changed?'Changed':'Unchanged')+'</span>';
+  const changed=String(value)!==String(initial);
+  return '<span class="review-value '+(changed?'value-changed':'value-unchanged')+'">'+escapeHtml(String(value))+escapeHtml(suffix)+'</span>';
 }
 function reviewField(label,el,suffix=""){
   const value=el?.value?.trim?.()??"";
-  return '<div class="review-line"><span>'+label+'</span><strong>'+reviewValue(value)+(value?suffix:'')+' '+reviewStatus(el)+'</strong></div>';
+  return '<div class="review-line"><span>'+label+'</span><strong>'+reviewValueFor(el,value,suffix)+'</strong></div>';
 }
 function buildFeedbackReview(){
   const cards=[...document.querySelectorAll("#feedbackExercises .feedback-exercise")];
@@ -593,17 +593,14 @@ function buildFeedbackReview(){
       const reps=row.querySelector(".fb-reps"),duration=row.querySelector(".fb-duration"),load=row.querySelector(".fb-load");
       const metric=card.dataset.timed==="true"?duration:reps;
       const metricLabel=card.dataset.timed==="true"?"Duration":"Reps";
-      return '<div class="review-set"><strong>Set '+row.dataset.set+'</strong><span>'+(checked?'<span class="review-filled">Selected</span>':'<span class="review-empty">Unticked</span>')+'</span><span>'+metricLabel+': '+reviewValue(metric?.value?.trim?.()||"")+' '+reviewStatus(metric)+'</span><span>Load: '+reviewValue(load?.value?.trim?.()||"")+(load?.value?' kg':'')+' '+reviewStatus(load)+'</span></div>';
+      const metricValue=metric?.value?.trim?.()||"",loadValue=load?.value?.trim?.()||"";
+      return '<div class="review-set"><strong>Set '+row.dataset.set+'</strong><span>'+(checked?'<span class="review-filled">Selected</span>':'<span class="review-empty">Unticked</span>')+'</span><span>'+metricLabel+': '+reviewValueFor(metric,metricValue,metricValue&&card.dataset.timed==="true"?" sec":"")+'</span><span>Load: '+reviewValueFor(load,loadValue,loadValue?" kg":"")+'</span></div>';
     }).join("");
     const difficulty=card.querySelector(".fb-difficulty"),notes=card.querySelector(".fb-notes");
     return '<section class="review-exercise"><div class="review-exercise-title">'+escapeHtml(card.dataset.exerciseName)+'</div>'+sets+'<div class="review-extra">'+reviewField("Difficulty",difficulty,"/10")+reviewField("Notes",notes)+'</div></section>';
   }).join("");
-  const recoveryHtml=reviewField("Energy",$("feedbackEnergy"),"/10")
-    +reviewField("Stamina",$("feedbackStamina"),"/10")
-    +reviewField("Muscle soreness",$("feedbackSoreness"),"/10")
-    +reviewField("Pain / discomfort",$("feedbackDiscomfort"))
-    +reviewField("Additional notes",$("feedbackNotes"));
-  return '<div class="review-title">Review before submitting</div>'+reviewField("Workout date",$("feedbackDate"))+reviewField("Workout",$("feedbackName"))+'<div class="review-title">Exercise details</div>'+(exerciseHtml||'<p>No exercise sets listed.</p>')+'<div class="review-title">Recovery & notes</div>'+recoveryHtml+'<p class="feedback-help">Green labels mean you changed the prefilled value. Grey labels mean it is unchanged. Unticked sets will not be submitted; blank fields are optional.</p>';
+  const recoveryHtml=reviewField("Energy",$("feedbackEnergy"),"/10")+reviewField("Stamina",$("feedbackStamina"),"/10")+reviewField("Muscle soreness",$("feedbackSoreness"),"/10")+reviewField("Pain / discomfort",$("feedbackDiscomfort"))+reviewField("Additional notes",$("feedbackNotes"));
+  return '<div class="review-title">Review before submitting</div>'+reviewField("Workout date",$("feedbackDate"))+reviewField("Workout",$("feedbackName"))+'<div class="review-title">Exercise details</div>'+(exerciseHtml||'<p>No exercise sets listed.</p>')+'<div class="review-title">Recovery & notes</div>'+recoveryHtml+'<p class="feedback-help">Green values were changed from their prefilled values. Blue values are unchanged. Unticked sets will not be submitted; blank fields are optional.</p>';
 }
 $("feedbackPreviewButton").addEventListener("click",()=>{
   try{
