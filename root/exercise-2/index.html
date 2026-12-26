@@ -163,7 +163,7 @@ button:disabled{opacity:.45;cursor:not-allowed}
 </main>
 <script>
 let workout=null,steps=[],stepIndex=-1,interval=null,paused=false;
-let phaseStartedAt=0,remainingAtResumeMs=0,elapsedMs=0,sessionStartedAt=0,pausedTotalMs=0,pauseStartedAt=0,estimatedTotalSeconds=0;
+let phaseStartedAt=0,stepElapsedMs=0,remainingAtResumeMs=0,sessionStartedAt=0,pausedTotalMs=0,pauseStartedAt=0,estimatedTotalSeconds=0;
 let audioCtx=null,wakeLock=null,volLockTimer=null,lastCountdownSecond=null,preferencesData=null;
 const API_ENDPOINT="https://script.google.com/macros/s/AKfycbywCeKQ1jM6_wHIDKe-hB9BUy9OotO9T8AgR8Ixz8iIMBBgcer4frlo8SuHxPcMoMnH/exec";
 const $=id=>document.getElementById(id);
@@ -252,50 +252,70 @@ function currentStep(){return steps[stepIndex]||null;}
 function stopClock(){if(interval)clearInterval(interval);interval=null;}
 function elapsedSession(){
   if(!sessionStartedAt)return 0;
-  return Math.max(0,((paused?pauseStartedAt:Date.now())-sessionStartedAt-pausedTotalMs)/1000);
+  const now=paused?pauseStartedAt:Date.now();
+  return Math.max(0,(now-sessionStartedAt-pausedTotalMs)/1000);
+}
+function currentStepElapsed(){
+  const s=currentStep();
+  if(!s)return stepElapsedMs;
+  return stepElapsedMs+(paused?0:Math.max(0,Date.now()-phaseStartedAt));
+}
+function currentStepRemaining(){
+  const s=currentStep();
+  if(!s||s.manual)return 0;
+  return Math.max(0,Number(s.duration||0)*1000-currentStepElapsed());
 }
 function remainingEstimate(){
   let total=0;
   for(let i=stepIndex;i<steps.length;i++){
     const s=steps[i];
-    if(i===stepIndex)total+=s.manual?Math.max(0,s.estimate-elapsedMs/1000):remainingAtResumeMs/1000;
-    else total+=s.estimate;
+    if(i===stepIndex){
+      const used=currentStepElapsed()/1000;
+      total+=Math.max(0,s.estimate-used);
+    }else total+=s.estimate;
   }
   return total;
 }
 function paintTimer(){
   const s=currentStep();if(!s)return;
+  const stepElapsed=currentStepElapsed();
+  const remaining=currentStepRemaining();
   $("phaseLabel").textContent=paused?"PAUSED":s.phase==="prepare"?"GET READY":s.phase==="rest"?"REST":s.manual?"COMPLETE SET WHEN READY":"TIMED HOLD";
   $("activeExercise").textContent=s.name;$("activeDetail").textContent=s.detail;
-  $("clock").textContent=s.manual?fmt(elapsedMs/1000):fmt(remainingAtResumeMs/1000);
-  const pct=s.manual?0:s.duration?Math.min(100,Math.max(0,(1-remainingAtResumeMs/(s.duration*1000))*100)):0;
+  $("clock").textContent=s.manual?fmt(stepElapsed/1000):fmt(remaining/1000);
+  const pct=s.manual?0:s.duration?Math.min(100,Math.max(0,(stepElapsed/(s.duration*1000))*100)):0;
   $("timerBar").style.width=pct+"%";
   $("timerProgress").textContent="Step "+(stepIndex+1)+" of "+steps.length+(s.sectionName?" · "+s.sectionName:"");
-  $("statTotal").textContent=fmt(estimatedTotalSeconds);$("statElapsed").textContent=fmt(elapsedSession());$("statRemaining").textContent=fmt(remainingEstimate());
+  $("statTotal").textContent=fmt(estimatedTotalSeconds);
+  $("statElapsed").textContent=fmt(elapsedSession());
+  $("statRemaining").textContent=fmt(remainingEstimate());
   $("clock").style.color=s.phase==="prepare"?"var(--amber)":s.phase==="rest"?"var(--purple)":"var(--accent)";
   $("completeSetButton").style.display=s.phase==="work"&&s.manual?"block":"none";
-  $("pauseButton").textContent=paused?"Resume":"Pause";$("skipButton").textContent=s.phase==="rest"?"Skip rest":"Skip step";
+  $("pauseButton").textContent=paused?"Resume":"Pause";
+  $("skipButton").textContent=s.phase==="rest"?"Skip rest":"Skip step";
   const next=steps.slice(stepIndex+1).find(x=>x.phase==="work"&&x.exerciseId!==s.exerciseId);
   $("moveLaterButton").style.display=s.phase==="work"&&next?"block":"none";
 }
-function startPhaseClock(){stopClock();phaseStartedAt=Date.now();interval=setInterval(tick,200);}
+function startPhaseClock(){
+  stopClock();
+  phaseStartedAt=Date.now();
+  interval=setInterval(tick,100);
+}
 function tick(){
   const s=currentStep();if(!s||paused)return;
-  const now=Date.now(),passed=now-phaseStartedAt;
-  if(s.manual)elapsedMs=now-(phaseStartedAt-elapsedMs);
-  else{
-    const previous=Math.ceil(remainingAtResumeMs/1000);
-    remainingAtResumeMs=Math.max(0,remainingAtResumeMs-passed);
-    phaseStartedAt=now;
-    const current=Math.ceil(remainingAtResumeMs/1000);
-    if(current<previous&&current>=1&&current<=3)playSound("tick");
-    if(remainingAtResumeMs<=0){advanceStep();return;}
+  const elapsed=currentStepElapsed();
+  if(!s.manual){
+    const remaining=Math.max(0,Number(s.duration||0)*1000-elapsed);
+    const oldSecond=Math.ceil((Number(s.duration||0)*1000-stepElapsedMs)/1000);
+    const newSecond=Math.ceil(remaining/1000);
+    if(newSecond<oldSecond&&newSecond>=1&&newSecond<=3)playSound("tick");
+    if(remaining<=0){stepElapsedMs=Math.max(0,Number(s.duration||0)*1000);advanceStep();return;}
   }
   paintTimer();
 }
 function beginStep(){
   const s=currentStep();if(!s)return;
-  paused=false;elapsedMs=0;remainingAtResumeMs=Math.max(0,Number(s.duration||0))*1000;lastCountdownSecond=null;
+  paused=false;stepElapsedMs=0;remainingAtResumeMs=Math.max(0,Number(s.duration||0))*1000;
   paintTimer();startPhaseClock();
 }
 function advanceStep(){stepIndex++;if(stepIndex>=steps.length){finishWorkout();return;}playSound("end");beginStep();}
@@ -313,11 +333,12 @@ function startWorkout(){
 function togglePause(){
   const s=currentStep();if(!s)return;
   if(!paused){
-    const now=Date.now(),passed=now-phaseStartedAt;
-    if(s.manual)elapsedMs+=passed;else remainingAtResumeMs=Math.max(0,remainingAtResumeMs-passed);
+    const now=Date.now();
+    stepElapsedMs+=Math.max(0,now-phaseStartedAt);
     paused=true;pauseStartedAt=now;stopClock();paintTimer();
   }else{
-    pausedTotalMs+=Date.now()-pauseStartedAt;paused=false;paintTimer();startPhaseClock();
+    pausedTotalMs+=Math.max(0,Date.now()-pauseStartedAt);
+    paused=false;paintTimer();startPhaseClock();
   }
 }
 function completeCurrentSet(){const s=currentStep();if(!s||s.phase!=="work"||!s.manual||paused)return;advanceStep();}
@@ -328,16 +349,52 @@ function skipCurrentStep(){
 }
 function moveCurrentExerciseLater(){
   const s=currentStep();if(!s||s.phase!=="work"||paused)return;
-  if(!confirm("Move "+s.exerciseName+" after the next exercise?"))return;
-  const id=s.exerciseId,moved=[];
-  for(let i=stepIndex;i<steps.length;){if(steps[i].exerciseId===id)moved.push(...steps.splice(i,1));else i++;}
-  const next=steps.findIndex((x,i)=>i>=stepIndex&&x.phase==="work");
-  if(next<0)steps.push(...moved);else{const nextId=steps[next].exerciseId;let at=next;while(at<steps.length&&steps[at].exerciseId===nextId)at++;steps.splice(at,0,...moved);}
+  if(!confirm("Move "+s.exerciseName+" after the next exercise? The preparation countdown and remaining sets/rests will move with it."))return;
+
+  const id=s.exerciseId;
+  const moved=steps.slice(stepIndex).filter(item=>item.exerciseId===id);
+
+  // The preparation phase for the current set has already elapsed.
+  // Recreate it so the moved exercise always starts with its ready countdown.
+  const priorPrep=steps.slice(0,stepIndex).reverse().find(item=>
+    item.exerciseId===id&&item.phase==="prepare"
+  );
+  const prepSeconds=Number(priorPrep?.duration ?? workout?.timer_rules?.prepare_sec ?? 0);
+  if(prepSeconds>0){
+    moved.unshift({
+      phase:"prepare",
+      name:"Get ready",
+      detail:s.exerciseName+" · Set "+s.setNumber+" of "+s.totalSets,
+      duration:prepSeconds,
+      estimate:prepSeconds,
+      exerciseId:id
+    });
+  }
+
+  // Remove only the remaining part of this exercise from the current position onward.
+  steps=steps.slice(0,stepIndex).concat(
+    steps.slice(stepIndex).filter(item=>item.exerciseId!==id)
+  );
+
+  // Insert after the next exercise's entire set/rest sequence, not just its first set.
+  const nextWorkIndex=steps.findIndex((item,index)=>
+    index>=stepIndex&&item.phase==="work"
+  );
+  if(nextWorkIndex<0){
+    steps.push(...moved);
+  }else{
+    const nextId=steps[nextWorkIndex].exerciseId;
+    let insertAt=nextWorkIndex;
+    while(insertAt<steps.length&&steps[insertAt].exerciseId===nextId)insertAt++;
+    steps.splice(insertAt,0,...moved);
+  }
+
+  // Continue with the next step now that the current exercise has been moved.
   advanceStep();
 }
 function endWorkout(){
   if(!confirm("End this workout timer? No workout feedback or database data will be changed."))return;
-  stopClock();releaseWakeLock();stepIndex=-1;paused=false;sessionStartedAt=0;$("timerPanel").classList.remove("active");$("startButton").disabled=false;
+  stopClock();releaseWakeLock();stepIndex=-1;paused=false;sessionStartedAt=0;stepElapsedMs=0;$("timerPanel").classList.remove("active");$("startButton").disabled=false;
 }
 $("openTimerButton").addEventListener("click",()=>{switchTab("workout");});
 $("startButton").addEventListener("click",startWorkout);
