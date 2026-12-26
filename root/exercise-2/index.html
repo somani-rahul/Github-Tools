@@ -57,16 +57,22 @@ button:disabled{opacity:.45;cursor:not-allowed}
 .feedback-field{display:block;color:var(--muted);font-size:12px;line-height:1.5}
 .feedback-field input,.feedback-field select,.feedback-field textarea,.feedback-set input{display:block;width:100%;margin-top:5px;padding:10px;border:1px solid var(--line);border-radius:9px;background:var(--bg);color:var(--text);font:inherit;font-size:13px;min-width:0}
 .feedback-help{font-size:12px;color:var(--muted);line-height:1.5;margin:10px 0 0}
-.feedback-exercise{background:var(--surface);border:1px solid var(--line);border-radius:15px;margin:12px 0;overflow:hidden}
-.feedback-exercise-head{padding:14px;border-bottom:1px solid var(--line)}
-.feedback-exercise-title{font-size:14px;font-weight:800}
-.feedback-exercise-meta{font-size:11px;color:var(--muted);margin-top:4px}
-.feedback-set{display:grid;grid-template-columns:70px minmax(0,1fr) minmax(0,1fr);gap:8px;align-items:end;padding:10px 12px;border-bottom:1px solid var(--line)}
-.feedback-set:last-child{border-bottom:0}
-.feedback-set-check{display:flex;align-items:center;gap:6px;min-height:38px;font-size:12px;color:var(--text)}
-.feedback-set-check input{width:17px;height:17px;accent-color:var(--green)}
+.feedback-exercise{background:var(--surface);border:1px solid var(--line);border-radius:12px;margin:7px 0;overflow:hidden}
+.feedback-exercise-head{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 12px;cursor:pointer;list-style:none}
+.feedback-exercise-head::-webkit-details-marker{display:none}
+.feedback-exercise-head:after{content:"＋";color:var(--muted);font-size:16px}
+.feedback-exercise[open] .feedback-exercise-head:after{content:"−"}
+.feedback-exercise[open] .feedback-exercise-head{border-bottom:1px solid var(--line)}
+.feedback-exercise-title{font-size:13px;font-weight:800}
+.feedback-exercise-meta{font-size:10px;color:var(--muted);margin-top:3px}
+.feedback-set{display:grid;grid-template-columns:64px minmax(0,1fr) minmax(0,1fr);gap:7px;align-items:end;padding:7px 10px;border-bottom:1px solid var(--line)}
+.feedback-set:last-of-type{border-bottom:0}
+.feedback-set-check{display:flex;align-items:center;gap:5px;min-height:34px;font-size:11px;color:var(--text)}
+.feedback-set-check input{width:17px;height:17px;accent-color:var(--green);margin:0}
 .feedback-set label{font-size:10px;color:var(--muted)}
-.feedback-difficulty{padding:10px 12px;border-top:1px solid var(--line)}
+.feedback-set input{padding:7px!important;margin-top:3px!important}
+.feedback-difficulty{padding:8px 10px;border-top:1px solid var(--line)}
+.feedback-difficulty .feedback-field input{padding:7px;margin-top:3px}
 .feedback-actions{display:flex;gap:9px;margin:16px 0}
 .feedback-actions button{flex:1}
 .feedback-preview{white-space:pre-wrap;overflow-wrap:anywhere;background:#07101c;border:1px solid var(--line);border-radius:12px;padding:13px;color:#c9e5f6;font-size:11px;max-height:360px;overflow:auto}
@@ -192,7 +198,7 @@ button:disabled{opacity:.45;cursor:not-allowed}
         <label class="feedback-field">Workout date<input id="feedbackDate" type="date"></label>
         <label class="feedback-field">Session name<input id="feedbackName" type="text" placeholder="Workout name"></label>
       </div>
-      <p class="feedback-help">Tick only completed sets. Enter actual reps and load; leave unknown values blank.</p>
+      <p class="feedback-help">All planned sets start checked. Untick anything you did not complete; edit the prefilled previous values where available.</p>
     </div>
     <div id="feedbackExercises"></div>
     <div class="feedback-panel">
@@ -464,9 +470,12 @@ $("resetButton").addEventListener("click",endWorkout);
 window.addEventListener("beforeunload",e=>{if(currentStep()&&!paused){e.preventDefault();e.returnValue="";}});
 
 
-let feedbackDraft=null,feedbackFormLoadedFor=null;
+let feedbackDraft=null,feedbackFormLoadedFor=null,exerciseProfilesData=null;
 function localDateString(){const d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");}
 function fillRatingOptions(id){$(id).innerHTML='<option value="">Not provided</option>'+Array.from({length:10},(_,i)=>'<option value="'+(i+1)+'">'+(i+1)+'/10</option>').join("");}
+function normalizeExerciseName(name){
+  return String(name||"").toLowerCase().replace(/[^a-z0-9]/g,"").replace(/s$/,"");
+}
 function renderFeedbackForm(){
   if(!workout)return;
   $("feedbackDate").value=workout.date||localDateString();$("feedbackName").value=workout.name||"";
@@ -475,15 +484,17 @@ function renderFeedbackForm(){
     (section.items||[]).filter(item=>!item.optional).map((item,ii)=>{
       const sets=Math.max(1,Number(item.sets||1)),timed=Number(item.duration_sec||item.hold_sec||0);
       const target=timed?fmt(timed)+" timed":(item.reps||"—")+" reps";
-      const rows=Array.from({length:sets},(_,n)=>'<div class="feedback-set" data-set="'+(n+1)+'"><label class="feedback-set-check"><input class="fb-done" type="checkbox">Set '+(n+1)+'</label><label>Actual reps<input class="fb-reps" type="number" min="0" step="1" inputmode="numeric" placeholder="Reps"></label><label class="fb-duration-wrap" style="display:none">Duration (sec)<input class="fb-duration" type="number" min="0" step="1" inputmode="numeric" placeholder="Seconds"></label><label>Load (kg)<input class="fb-load" type="number" min="0" step="0.25" inputmode="decimal" placeholder="Load"></label></div>').join("");
-      return '<article class="feedback-exercise" data-exercise-id="'+si+':'+ii+'" data-exercise-name="'+escapeHtml(item.exercise)+'" data-section="'+escapeHtml(section.name)+'" data-target="'+escapeHtml(target)+'" data-timed="'+(timed>0)+'"><div class="feedback-exercise-head"><div class="feedback-exercise-title">'+escapeHtml(item.exercise)+'</div><div class="feedback-exercise-meta">'+escapeHtml(section.name)+' · Planned: '+escapeHtml(target)+' · '+sets+' set(s)</div></div>'+rows+'<div class="feedback-difficulty"><label class="feedback-field">Exercise difficulty (optional)<select class="fb-difficulty"><option value="">Not provided</option>'+Array.from({length:10},(_,n)=>'<option value="'+(n+1)+'">'+(n+1)+'/10</option>').join("")+'</select></label><label class="feedback-field" style="margin-top:8px">Exercise notes (optional)<input class="fb-notes" type="text" placeholder="Technique, modifications, etc."></label></div></article>';
+      const profile=(exerciseProfilesData?.exercises||[]).find(p=>normalizeExerciseName(p.name)===normalizeExerciseName(item.exercise));
+      const latest=profile?.latest_performance||null;
+      const previousLoad=(latest?.sets||[]).slice().reverse().find(s=>s.load_kg!==undefined&&s.load_kg!==null)?.load_kg;
+      const previousDifficulty=latest?.difficulty;
+      const rows=Array.from({length:sets},(_,n)=>'<div class="feedback-set" data-set="'+(n+1)+'"><label class="feedback-set-check"><input class="fb-done" type="checkbox" checked>Set '+(n+1)+'</label><label>'+(timed?'Duration (sec)':'Actual reps')+'<input class="'+(timed?'fb-duration':'fb-reps')+'" type="number" min="0" step="1" inputmode="numeric" placeholder="'+(timed?'Seconds':'Reps')+'"></label><label>Load (kg)<input class="fb-load" type="number" min="0" step="0.25" inputmode="decimal" placeholder="Load"'+(previousLoad!==undefined?' value="'+previousLoad+'"':'')+'></label></div>').join("");
+      return '<details class="feedback-exercise" data-exercise-id="'+si+':'+ii+'" data-exercise-name="'+escapeHtml(item.exercise)+'" data-section="'+escapeHtml(section.name)+'" data-target="'+escapeHtml(target)+'" data-timed="'+(timed>0)+'"><summary class="feedback-exercise-head"><div><div class="feedback-exercise-title">'+escapeHtml(item.exercise)+'</div><div class="feedback-exercise-meta">'+escapeHtml(section.name)+' · '+sets+' sets · '+escapeHtml(target)+(previousLoad!==undefined?' · Previous load: '+previousLoad+' kg':'')+'</div></div></summary>'+rows+'<div class="feedback-difficulty"><label class="feedback-field">Difficulty (1–10)<select class="fb-difficulty"><option value="">Not provided</option>'+Array.from({length:10},(_,n)=>'<option value="'+(n+1)+'"'+(Number(previousDifficulty)===(n+1)?' selected':'')+'>'+(n+1)+'/10</option>').join("")+'</select></label><label class="feedback-field" style="margin-top:6px">Notes (optional)<input class="fb-notes" type="text" placeholder="Technique, modifications, etc."></label></div></details>';
     }).join("")
   ).join("");
-  document.querySelectorAll("#feedbackExercises .feedback-exercise[data-timed=\"true\"] .fb-duration-wrap").forEach(el=>el.style.display="block");
   feedbackFormLoadedFor=(workout.date||"")+"|"+(workout.name||"");
-  document.querySelectorAll("#feedbackExercises .feedback-exercise[data-timed=\"true\"] .fb-reps").forEach(el=>el.parentElement.style.display="none");
   feedbackDraft=null;$("feedbackSaveButton").disabled=true;$("feedbackSaveButton").textContent="Save pending feedback";$("feedbackPreview").style.display="none";
-  $("feedbackStatus").className="api-status";$("feedbackStatus").textContent="Tick only completed sets. Partial workouts are supported.";
+  $("feedbackStatus").className="api-status";$("feedbackStatus").textContent="All sets are preselected. Untick any set you did not complete.";
 }
 function buildFeedbackDraft(){
   if(!workout)throw Error("Load an active workout first.");
@@ -548,10 +559,12 @@ async function loadCurrentPlan(){
   if(!apiKey){st.className="api-status error";st.textContent="Enter your API key first.";return;}
   b.disabled=true;b.textContent="Loading…";st.className="api-status";st.textContent="Reading current plan and saved timer settings…";
   try{
-    const [planData,prefData]=await Promise.all([
+    const [planData,prefData,profileData]=await Promise.all([
       apiRequest({action:"read",path:"plans/current-plan.json",apiKey}),
-      apiRequest({action:"read",path:"profile/preferences.json",apiKey})
+      apiRequest({action:"read",path:"profile/preferences.json",apiKey}),
+      apiRequest({action:"read",path:"progress/exercise-profiles.json",apiKey})
     ]);
+    exerciseProfilesData=profileData?.content||null;
     const incoming=planData?.content;
     if(!incoming||incoming.status!=="active"||!Array.isArray(incoming.sections)||!incoming.sections.some(s=>(s.items||[]).some(i=>!i.optional))){
       workout=null;renderPlan();st.className="api-status";st.textContent="Connected, but no active workout plan is set.";
