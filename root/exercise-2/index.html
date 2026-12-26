@@ -480,6 +480,11 @@ function renderFeedbackForm(){
   if(!workout)return;
   $("feedbackDate").value=workout.date||localDateString();$("feedbackName").value=workout.name||"";
   ["feedbackEnergy","feedbackStamina","feedbackSoreness"].forEach(fillRatingOptions);
+  const priorRecovery=window.latestRecoveryForFeedback||{};
+  if(priorRecovery.energy!=null)$("feedbackEnergy").value=String(priorRecovery.energy);
+  if(priorRecovery.stamina!=null)$("feedbackStamina").value=String(priorRecovery.stamina);
+  if(priorRecovery.muscle_soreness!=null)$("feedbackSoreness").value=String(priorRecovery.muscle_soreness);
+  if(Array.isArray(priorRecovery.discomfort)&&priorRecovery.discomfort.length===0)$("feedbackDiscomfort").value="None";
   $("feedbackExercises").innerHTML=(workout.sections||[]).filter(section=>!section.optional).map((section,si)=>
     (section.items||[]).filter(item=>!item.optional).map((item,ii)=>{
       const sets=Math.max(1,Number(item.sets||1)),timed=Number(item.duration_sec||item.hold_sec||0);
@@ -559,12 +564,15 @@ async function loadCurrentPlan(){
   if(!apiKey){st.className="api-status error";st.textContent="Enter your API key first.";return;}
   b.disabled=true;b.textContent="Loading…";st.className="api-status";st.textContent="Reading current plan and saved timer settings…";
   try{
-    const [planData,prefData,profileData]=await Promise.all([
+    const [planData,prefData,profileData,recoveryData]=await Promise.all([
       apiRequest({action:"read",path:"plans/current-plan.json",apiKey}),
       apiRequest({action:"read",path:"profile/preferences.json",apiKey}),
-      apiRequest({action:"read",path:"progress/exercise-profiles.json",apiKey})
+      apiRequest({action:"read",path:"progress/exercise-profiles.json",apiKey}),
+      apiRequest({action:"read",path:"recovery/latest-recovery.json",apiKey})
     ]);
     exerciseProfilesData=profileData?.content||null;
+    const latestRecovery=recoveryData?.content||{};
+    window.latestRecoveryForFeedback=latestRecovery;
     const incoming=planData?.content;
     if(!incoming||incoming.status!=="active"||!Array.isArray(incoming.sections)||!incoming.sections.some(s=>(s.items||[]).some(i=>!i.optional))){
       workout=null;renderPlan();st.className="api-status";st.textContent="Connected, but no active workout plan is set.";
