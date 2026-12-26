@@ -23,6 +23,11 @@ button{font:inherit;cursor:pointer}.app{max-width:820px;margin:auto}.top{display
 .api-test button{border:1px solid #34536b;background:#1b354b;color:var(--accent);border-radius:9px;padding:9px 12px;font-size:12px;font-weight:750}
 .api-status{font-size:12px;color:var(--muted);line-height:1.5;margin:9px 0 0}
 .api-status.success{color:var(--green)}.api-status.error{color:var(--danger)}
+button:disabled{opacity:.45;cursor:not-allowed}
+.timer-controls button{min-height:44px}
+#completeSetButton{background:var(--green);color:#062017;border:0}
+#moveLaterButton{border-color:#705d30;color:var(--amber)}
+
 @media(max-width:480px){body{padding:15px 12px 30px}.hero{padding:17px}.stats{gap:7px}.stat{padding:10px}.stat strong{font-size:17px}.exercise{padding:12px}.actions{position:sticky;bottom:8px;background:linear-gradient(transparent,var(--bg) 25%);padding-top:12px}.clock{font-size:58px}}
 </style>
 </head>
@@ -67,7 +72,7 @@ button{font:inherit;cursor:pointer}.app{max-width:820px;margin:auto}.top{display
 
   <div class="actions" id="mainActions">
     <button class="primary" id="startButton">Start workout</button>
-    <button class="secondary" id="reloadButton" title="Reload demo preview">↻</button>
+    <button class="secondary" id="reloadButton" title="Reload current plan">Refresh plan</button>
   </div>
 
   <section class="timer" id="timerPanel" aria-live="polite">
@@ -77,171 +82,353 @@ button{font:inherit;cursor:pointer}.app{max-width:820px;margin:auto}.top{display
     <div class="clock" id="clock">0:10</div>
     <div class="bar"><div id="timerBar"></div></div>
     <div class="timer-progress" id="timerProgress">Exercise 1 of 5</div>
-    <div class="timer-controls">
+    <div class="timer-controls" style="flex-wrap:wrap">
+      <button class="primary" id="completeSetButton" style="display:none;flex-basis:100%">Complete set</button>
       <button class="secondary" id="pauseButton">Pause</button>
-      <button class="secondary" id="skipButton">Skip</button>
-      <button class="primary" id="resetButton">End</button>
+      <button class="secondary" id="skipButton">Skip step</button>
+      <button class="secondary" id="moveLaterButton" style="display:none">Move exercise later</button>
+      <button class="secondary" id="resetButton">End workout</button>
     </div>
   </section>
   <p class="notice">Completing the timer will only show a completion message. Actual sets, reps, weights and difficulty will be submitted separately through Workout Feedback.</p>
 </main>
 <script>
 /*
-  DATA SOURCE PLACEHOLDER:
-  Later replace DEMO_WORKOUT with the plan loaded from plans/current-plan.json.
-  Do not write workout logs from this page when the timer completes.
-*/
-const DEMO_WORKOUT = {
-  name: "Full Body Foundation",
-  date: "DEMO WORKOUT",
-  target_duration_min: 45,
-  timer_rules: { prepare_sec: 10, rest_sec_excludes_prepare: true, rest_after_final_set: false },
-  sections: [
-    { name: "Warm-up", icon: "♨️", items: [
-      { exercise: "Arm circles", duration_sec: 30, notes: "Controlled movement" },
-      { exercise: "Scapular push-ups", sets: 2, reps: 10, rest_sec: 20 }
-    ]},
-    { name: "Main workout", icon: "💪", items: [
-      { exercise: "Push-ups", sets: 3, reps: 8, rest_sec: 60 },
-      { exercise: "Bodyweight squats", sets: 3, reps: 12, rest_sec: 60 },
-      { exercise: "Reverse lunges", sets: 2, reps: 10, rest_sec: 45, notes: "Each leg" },
-      { exercise: "Glute bridges", sets: 2, reps: 12, rest_sec: 45 }
-    ]},
-    { name: "Core", icon: "⚡", items: [
-      { exercise: "Plank", sets: 2, duration_sec: 30, rest_sec: 30 }
-    ]}
-  ]
-};
-
-let workout = DEMO_WORKOUT;
+ * Exercise 2.0 workout execution
+ * Timer completion never creates workout feedback or writes workout history.
+ */
+let workout = null;
 let steps = [];
 let stepIndex = -1;
-let remaining = 0;
-let elapsed = 0;
 let interval = null;
 let paused = false;
-let phaseDuration = 0;
+let phaseStartedAt = 0;
+let phaseDurationMs = 0;
+let remainingMs = 0;
+let elapsedMs = 0;
 
+const API_ENDPOINT = "https://script.google.com/macros/s/AKfycbywCeKQ1jM6_wHIDKe-hB9BUy9OotO9T8AgR8Ixz8iIMBBgcer4frlo8SuHxPcMoMnH/exec";
 const $ = id => document.getElementById(id);
-const fmt = seconds => Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2,"0");
+const fmt = seconds => {
+  const safe = Math.max(0, Math.ceil(seconds));
+  return Math.floor(safe / 60) + ":" + String(safe % 60).padStart(2,"0");
+};
 
-function flattenPlan(data) {
-  const out = [];
-  const prep = data.timer_rules?.prepare_sec ?? 0;
-  data.sections?.forEach(section => {
+function escapeHtml(value) {
+  return String(value ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+}
+
+function buildExecutionSteps(data) {
+  const result = [];
+  const prep = Math.max(0, Number(data.timer_rules?.prepare_sec ?? 0));
+  const includeFinalRest = data.timer_rules?.rest_after_final_set === true;
+
+  (data.sections || []).forEach((section, sectionIndex) => {
     if (section.optional) return;
-    section.items?.forEach(item => {
+
+    (section.items || []).forEach((item, itemIndex) => {
       if (item.optional) return;
-      const sets = item.sets || 1;
+
+      const exerciseId = sectionIndex + ":" + itemIndex;
+      const sets = Math.max(1, Number(item.sets || 1));
+      const timedSeconds = Number(item.duration_sec || item.hold_sec || 0);
+      const reps = item.reps ? Number(item.reps) : null;
+
       for (let set = 1; set <= sets; set++) {
-        if (prep > 0) out.push({ phase:"prepare", name:"Get ready", detail:item.exercise + (sets > 1 ? " · Set " + set + "/" + sets : ""), duration:prep });
-        const timed = item.duration_sec || item.hold_sec;
-        out.push({
-          phase:"work", name:item.exercise,
-          detail:(sets > 1 ? "Set " + set + " of " + sets + " · " : "") + (item.reps ? "Target " + item.reps + " reps" : "Timed exercise") + (item.notes ? " · " + item.notes : ""),
-          duration:timed || Math.max(20,(item.reps || 8) * 4),
-          manual:!timed && !!item.reps,
-          section:section.name
+        const setDetail = sets > 1 ? "Set " + set + " of " + sets : "Single set";
+
+        if (prep > 0) {
+          result.push({
+            phase: "prepare",
+            name: "Get ready",
+            detail: item.exercise + " · " + setDetail,
+            duration: prep,
+            exerciseId,
+            exerciseName: item.exercise
+          });
+        }
+
+        result.push({
+          phase: "work",
+          name: item.exercise,
+          detail: setDetail + (reps ? " · Target " + reps + " reps" : timedSeconds ? " · Hold for " + fmt(timedSeconds) : "") + (item.notes ? " · " + item.notes : ""),
+          duration: timedSeconds,
+          manual: !timedSeconds,
+          exerciseId,
+          exerciseName: item.exercise,
+          sectionName: section.name,
+          setNumber: set,
+          totalSets: sets
         });
-        if (item.rest_sec && !(set === sets && data.timer_rules?.rest_after_final_set === false)) {
-          out.push({ phase:"rest", name:"Rest", detail:"Recover before the next set", duration:item.rest_sec });
+
+        const rest = Math.max(0, Number(item.rest_sec || 0));
+        if (rest > 0 && (set < sets || includeFinalRest)) {
+          result.push({
+            phase: "rest",
+            name: "Rest",
+            detail: "Recovery after " + item.exercise,
+            duration: rest,
+            exerciseId,
+            exerciseName: item.exercise
+          });
         }
       }
     });
   });
-  return out;
+
+  return result;
 }
 
 function renderPlan() {
-  $("workoutName").textContent = workout.name || "Workout";
-  $("workoutDate").textContent = workout.date || "Current plan";
-  $("duration").textContent = (workout.target_duration_min || 60) + " min";
-  const sections = (workout.sections || []).filter(s => !s.optional);
-  let count = 0, sets = 0;
-  $("planSections").innerHTML = sections.map((section,index) => {
-    const items = (section.items || []).filter(i => !i.optional);
-    count += items.length;
-    sets += items.reduce((n,i) => n + (i.sets || 1),0);
-    const rows = items.map((item,i) => {
-      const target = item.duration_sec || item.hold_sec ? fmt(item.duration_sec || item.hold_sec) : (item.sets || 1) + " × " + (item.reps || "—");
-      return '<div class="exercise"><div class="exercise-num">'+(i+1)+'</div><div class="exercise-main"><div class="exercise-name">'+escapeHtml(item.exercise)+'</div><div class="exercise-note">'+escapeHtml(item.notes || " ")+'</div></div><div class="exercise-target">'+target+'</div></div>';
+  const hasPlan = !!workout && workout.status !== "not_set" &&
+    Array.isArray(workout.sections) &&
+    workout.sections.some(section => (section.items || []).some(item => !item.optional));
+
+  $("workoutName").textContent = hasPlan ? (workout.name || "Workout") : "No active workout";
+  $("workoutDate").textContent = hasPlan ? (workout.date || "Current plan") : "Load your current plan from the database";
+  $("duration").textContent = hasPlan ? (workout.target_duration_min || 60) + " min" : "—";
+
+  const sections = hasPlan ? workout.sections : [];
+  let exerciseCount = 0;
+  let setCount = 0;
+
+  $("planSections").innerHTML = sections.map((section, sectionIndex) => {
+    const items = (section.items || []).filter(item => !item.optional);
+    exerciseCount += items.length;
+    setCount += items.reduce((sum, item) => sum + Math.max(1, Number(item.sets || 1)), 0);
+
+    const rows = items.map((item, index) => {
+      const target = item.duration_sec || item.hold_sec
+        ? fmt(item.duration_sec || item.hold_sec)
+        : (item.sets || 1) + " × " + (item.reps || "—");
+      const difficulty = item.difficulty ? " · Difficulty " + item.difficulty : "";
+      return '<div class="exercise"><div class="exercise-num">' + (index + 1) +
+        '</div><div class="exercise-main"><div class="exercise-name">' + escapeHtml(item.exercise) +
+        '</div><div class="exercise-note">' + escapeHtml((item.notes || "") + difficulty) +
+        '</div></div><div class="exercise-target">' + target + '</div></div>';
     }).join("");
-    return '<section class="group"><div class="group-head"><div class="group-title"><div class="group-icon">'+(section.icon || "•")+'</div><div><div class="group-name">'+escapeHtml(section.name)+'</div><div class="group-meta">'+items.length+' exercises</div></div></div><div class="group-time">'+items.reduce((n,i)=>n+(i.sets||1),0)+' sets</div></div>'+rows+'</section>';
+
+    return '<section class="group"><div class="group-head"><div class="group-title"><div class="group-icon">' +
+      escapeHtml(section.icon || "•") + '</div><div><div class="group-name">' + escapeHtml(section.name) +
+      '</div><div class="group-meta">' + items.length + ' exercises' + (section.optional ? " · Optional" : "") +
+      '</div></div></div><div class="group-time">' +
+      items.reduce((sum, item) => sum + Math.max(1, Number(item.sets || 1)), 0) +
+      ' sets</div></div>' + rows + '</section>';
   }).join("");
-  $("exerciseCount").textContent = count;
-  $("setCount").textContent = sets;
+
+  $("exerciseCount").textContent = hasPlan ? exerciseCount : "—";
+  $("setCount").textContent = hasPlan ? setCount : "—";
   $("sectionCount").textContent = sections.length + " sections";
-  $("emptyState").style.display = count ? "none" : "block";
-  $("mainActions").style.display = count ? "flex" : "none";
+  $("emptyState").style.display = hasPlan ? "none" : "block";
+  $("mainActions").style.display = hasPlan ? "flex" : "none";
+  $("startButton").disabled = !hasPlan;
+  $("reloadButton").disabled = !hasPlan;
+  const tag = document.querySelector(".tag");
+  if (tag) tag.textContent = hasPlan ? "ACTIVE PLAN" : "NO PLAN";
 }
-function escapeHtml(value) {
-  return String(value).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+
+function stopClock() {
+  if (interval) clearInterval(interval);
+  interval = null;
 }
-function updateTimer() {
-  const step = steps[stepIndex];
+
+function currentStep() {
+  return steps[stepIndex] || null;
+}
+
+function startClock() {
+  stopClock();
+  phaseStartedAt = Date.now();
+  interval = setInterval(updateClock, 250);
+}
+
+function updateClock() {
+  const step = currentStep();
+  if (!step || paused) return;
+
+  const passed = Date.now() - phaseStartedAt;
+  if (step.manual) {
+    elapsedMs = passed;
+  } else {
+    remainingMs = Math.max(0, phaseDurationMs - passed);
+    if (remainingMs <= 0) {
+      advanceStep();
+      return;
+    }
+  }
+  paintTimer();
+}
+
+function paintTimer() {
+  const step = currentStep();
   if (!step) return;
-  $("phaseLabel").textContent = step.phase === "prepare" ? "GET READY" : step.phase === "rest" ? "REST" : step.manual ? "COMPLETE SET WHEN READY" : "WORK";
+
+  const phaseNames = {
+    prepare: "GET READY",
+    rest: "REST",
+    work: step.manual ? "COMPLETE SET WHEN READY" : "TIMED SET"
+  };
+  $("phaseLabel").textContent = paused ? "PAUSED" : phaseNames[step.phase];
   $("activeExercise").textContent = step.name;
   $("activeDetail").textContent = step.detail;
-  $("clock").textContent = step.manual ? fmt(elapsed) : fmt(remaining);
-  $("timerBar").style.width = step.manual ? "0%" : Math.max(0,((phaseDuration-remaining)/phaseDuration)*100) + "%";
-  const workSteps = steps.filter(s=>s.phase==="work");
-  const currentWork = steps.slice(0,stepIndex+1).filter(s=>s.phase==="work").length;
-  $("timerProgress").textContent = "Exercise " + Math.min(currentWork || 1,workSteps.length) + " of " + workSteps.length;
-  $("timerPanel").style.borderColor = step.phase === "prepare" ? "#705d30" : step.phase === "rest" ? "#584b83" : "var(--line)";
-  $("clock").style.color = step.phase === "prepare" ? "var(--amber)" : step.phase === "rest" ? "var(--purple)" : "var(--accent)";
+  $("clock").textContent = step.manual ? fmt(elapsedMs / 1000) : fmt(remainingMs / 1000);
+
+  const progress = step.manual
+    ? 0
+    : phaseDurationMs > 0
+      ? Math.min(100, Math.max(0, ((phaseDurationMs - remainingMs) / phaseDurationMs) * 100))
+      : 0;
+  $("timerBar").style.width = progress + "%";
+
+  const totalWork = steps.filter(item => item.phase === "work").length;
+  const doneWork = steps.slice(0, stepIndex + 1).filter(item => item.phase === "work").length -
+    (step.phase === "work" ? 1 : 0);
+  $("timerProgress").textContent =
+    "Set " + Math.min(doneWork + (step.phase === "work" ? 1 : 0), totalWork) +
+    " of " + totalWork + " · " + (step.sectionName || step.exerciseName || "");
+
+  $("clock").style.color = step.phase === "prepare"
+    ? "var(--amber)"
+    : step.phase === "rest" ? "var(--purple)" : "var(--accent)";
+  $("timerPanel").style.borderColor = step.phase === "prepare"
+    ? "#705d30" : step.phase === "rest" ? "#584b83" : "var(--line)";
+
+  $("completeSetButton").style.display = step.phase === "work" && step.manual ? "block" : "none";
   $("pauseButton").textContent = paused ? "Resume" : "Pause";
+  $("pauseButton").disabled = false;
+  $("skipButton").textContent = step.phase === "rest" ? "Skip rest" : "Skip step";
+
+  const nextExercise = steps.slice(stepIndex + 1).find(item =>
+    item.phase === "work" && item.exerciseId !== step.exerciseId
+  );
+  $("moveLaterButton").style.display =
+    step.phase === "work" && nextExercise ? "block" : "none";
 }
-function advance() {
+
+function beginStep() {
+  const step = currentStep();
+  if (!step) return;
+
+  elapsedMs = 0;
+  phaseDurationMs = Math.max(0, Number(step.duration || 0)) * 1000;
+  remainingMs = phaseDurationMs;
+  paused = false;
+  paintTimer();
+  startClock();
+}
+
+function advanceStep() {
   stepIndex++;
+
   if (stepIndex >= steps.length) {
-    stopTimer();
-    $("timerPanel").classList.remove("active");
-    alert("Workout completed! Great work. Your performance has not been logged. Please submit your actual workout in Workout Feedback.");
+    finishWorkout();
     return;
   }
-  elapsed = 0;
-  remaining = steps[stepIndex].duration;
-  phaseDuration = remaining;
-  updateTimer();
+
+  beginStep();
 }
-function tick() {
-  const step = steps[stepIndex];
-  if (!step || paused) return;
-  elapsed++;
-  if (!step.manual) {
-    remaining--;
-    if (remaining <= 0) { advance(); return; }
-  }
-  updateTimer();
+
+function finishWorkout() {
+  stopClock();
+  $("timerPanel").classList.remove("active");
+  $("startButton").disabled = false;
+  $("timerBar").style.width = "100%";
+  alert("Workout timer completed. Great work! No workout feedback or performance data has been saved.");
 }
+
 function startWorkout() {
-  steps = flattenPlan(workout);
+  if (!workout) return;
+  steps = buildExecutionSteps(workout);
   if (!steps.length) return;
-  stepIndex = -1; paused = false;
+
+  stepIndex = -1;
   $("timerPanel").classList.add("active");
-  $("timerPanel").scrollIntoView({behavior:"smooth",block:"center"});
-  advance();
-  clearInterval(interval);
-  interval = setInterval(tick,1000);
+  $("timerPanel").scrollIntoView({ behavior: "smooth", block: "center" });
   $("startButton").disabled = true;
+  advanceStep();
 }
-function stopTimer() {
-  clearInterval(interval); interval = null;
+
+function togglePause() {
+  const step = currentStep();
+  if (!step) return;
+
+  if (!paused) {
+    const passed = Date.now() - phaseStartedAt;
+    if (step.manual) elapsedMs = passed;
+    else remainingMs = Math.max(0, phaseDurationMs - passed);
+    paused = true;
+    stopClock();
+    paintTimer();
+  } else {
+    paused = false;
+    phaseDurationMs = step.manual ? 0 : remainingMs;
+    phaseStartedAt = Date.now() - (step.manual ? elapsedMs : 0);
+    if (!step.manual) phaseStartedAt = Date.now() - (Math.max(0, phaseDurationMs - remainingMs));
+    paintTimer();
+    interval = setInterval(updateClock, 250);
+  }
 }
+
+function completeCurrentSet() {
+  const step = currentStep();
+  if (!step || step.phase !== "work" || !step.manual || paused) return;
+  advanceStep();
+}
+
+function skipCurrentStep() {
+  if (stepIndex < 0 || paused) return;
+  advanceStep();
+}
+
+function moveCurrentExerciseLater() {
+  const step = currentStep();
+  if (!step || step.phase !== "work") return;
+
+  const currentId = step.exerciseId;
+  const nextWorkIndex = steps.findIndex((item, index) =>
+    index > stepIndex && item.phase === "work" && item.exerciseId !== currentId
+  );
+  if (nextWorkIndex < 0) return;
+
+  const moved = [];
+  for (let i = steps.length - 1; i >= stepIndex; i--) {
+    if (steps[i].exerciseId === currentId) moved.unshift(steps.splice(i, 1)[0]);
+  }
+
+  const newNextIndex = steps.findIndex((item, index) =>
+    index >= stepIndex && item.phase === "work" && item.exerciseId !== currentId
+  );
+  let insertAt = newNextIndex;
+  const nextId = steps[newNextIndex]?.exerciseId;
+  while (insertAt < steps.length && steps[insertAt].exerciseId === nextId) insertAt++;
+  steps.splice(insertAt, 0, ...moved);
+
+  // Continue with the next exercise now; the moved exercise will appear later.
+  advanceStep();
+}
+
 function endWorkout() {
-  if (!confirm("End this workout and reset the timer? No workout data will be saved.")) return;
-  stopTimer(); stepIndex=-1; paused=false;
+  if (!confirm("End this workout timer? Your workout feedback and database will not be changed.")) return;
+  stopClock();
+  stepIndex = -1;
+  paused = false;
   $("timerPanel").classList.remove("active");
   $("startButton").disabled = false;
 }
-$("startButton").addEventListener("click",startWorkout);
-$("pauseButton").addEventListener("click",()=>{paused=!paused;updateTimer();});
-$("skipButton").addEventListener("click",()=>{if(stepIndex>=0)advance();});
-$("resetButton").addEventListener("click",endWorkout);
-$("reloadButton").addEventListener("click",()=>{if(interval && !confirm("Reload the preview? This will end the active timer."))return;stopTimer();workout=DEMO_WORKOUT;renderPlan();$("timerPanel").classList.remove("active");$("startButton").disabled=false;});
 
-const API_ENDPOINT = "https://script.google.com/macros/s/AKfycbywCeKQ1jM6_wHIDKe-hB9BUy9OotO9T8AgR8Ixz8iIMBBgcer4frlo8SuHxPcMoMnH/exec";
+$("startButton").addEventListener("click", startWorkout);
+$("pauseButton").addEventListener("click", togglePause);
+$("completeSetButton").addEventListener("click", completeCurrentSet);
+$("skipButton").addEventListener("click", skipCurrentStep);
+$("moveLaterButton").addEventListener("click", moveCurrentExerciseLater);
+$("resetButton").addEventListener("click", endWorkout);
+
+window.addEventListener("beforeunload", event => {
+  if (currentStep() && interval) {
+    event.preventDefault();
+    event.returnValue = "";
+  }
+});
 
 async function testApiConnection() {
   const button = $("apiTestButton");
@@ -267,14 +454,12 @@ async function testApiConnection() {
     button.textContent = "Test again";
   } catch (error) {
     status.className = "api-status error";
-    status.textContent = "Connection test failed: " + (error.message || "Browser request blocked or unavailable.") + ". Please share this message.";
+    status.textContent = "Connection test failed: " + (error.message || "Browser request blocked or unavailable.") + ".";
     button.textContent = "Retry";
   } finally {
     button.disabled = false;
   }
 }
-
-$("apiTestButton").addEventListener("click", testApiConnection);
 
 async function loadCurrentPlan() {
   const button = $("loadPlanButton");
@@ -290,7 +475,7 @@ async function loadCurrentPlan() {
   button.disabled = true;
   button.textContent = "Loading…";
   status.className = "api-status";
-  status.textContent = "Reading plans/current-plan.json…";
+  status.textContent = "Reading your active workout…";
 
   try {
     const response = await fetch(API_ENDPOINT, {
@@ -299,7 +484,7 @@ async function loadCurrentPlan() {
       body: JSON.stringify({
         action: "read",
         path: "plans/current-plan.json",
-        apiKey: apiKey
+        apiKey
       }),
       redirect: "follow",
       cache: "no-store"
@@ -310,25 +495,29 @@ async function loadCurrentPlan() {
     if (!result.success) throw new Error(result.error || "API request failed.");
     if (!result.data || !result.data.content) throw new Error("The API returned no workout plan.");
 
-    workout = result.data.content;
-    renderPlan();
-
-    const hasPlan = Array.isArray(workout.sections) &&
-      workout.sections.some(section => Array.isArray(section.items) && section.items.length);
+    const incoming = result.data.content;
+    if (incoming.status !== "active" || !Array.isArray(incoming.sections) ||
+        !incoming.sections.some(section => (section.items || []).some(item => !item.optional))) {
+      workout = null;
+      renderPlan();
+      status.className = "api-status";
+      status.textContent = "Database connected, but there is no active workout plan.";
+    } else {
+      workout = incoming;
+      renderPlan();
+      status.className = "api-status success";
+      status.textContent = "Workout loaded from your private GitHub database.";
+    }
 
     const badge = document.querySelector(".demo");
     if (badge) {
+      const active = !!workout;
       badge.innerHTML = '<span class="dot"></span> ' +
-        (hasPlan ? "LIVE DATABASE · PLAN LOADED" : "DATABASE CONNECTED · NO ACTIVE PLAN");
-      badge.style.borderColor = hasPlan ? "#27664f" : "#705d30";
-      badge.style.background = hasPlan ? "#17382f" : "#352b19";
-      badge.style.color = hasPlan ? "#9ce8c9" : "#f5d48e";
+        (active ? "LIVE DATABASE · PLAN LOADED" : "DATABASE CONNECTED · NO ACTIVE PLAN");
+      badge.style.borderColor = active ? "#27664f" : "#705d30";
+      badge.style.background = active ? "#17382f" : "#352b19";
+      badge.style.color = active ? "#9ce8c9" : "#f5d48e";
     }
-
-    status.className = "api-status success";
-    status.textContent = hasPlan
-      ? "Workout loaded successfully from your private GitHub database."
-      : "Connected successfully. No active workout is set in the database yet.";
   } catch (error) {
     status.className = "api-status error";
     status.textContent = "Could not load workout: " + (error.message || "Unknown error.");
@@ -337,7 +526,11 @@ async function loadCurrentPlan() {
     button.textContent = "Load current workout from database";
   }
 }
+
+$("apiTestButton").addEventListener("click", testApiConnection);
 $("loadPlanButton").addEventListener("click", loadCurrentPlan);
+$("reloadButton").addEventListener("click", loadCurrentPlan);
+
 renderPlan();
 </script>
 </body>
