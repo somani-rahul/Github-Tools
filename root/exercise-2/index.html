@@ -475,10 +475,11 @@ function renderFeedbackForm(){
     (section.items||[]).filter(item=>!item.optional).map((item,ii)=>{
       const sets=Math.max(1,Number(item.sets||1)),timed=Number(item.duration_sec||item.hold_sec||0);
       const target=timed?fmt(timed)+" timed":(item.reps||"—")+" reps";
-      const rows=Array.from({length:sets},(_,n)=>'<div class="feedback-set" data-set="'+(n+1)+'"><label class="feedback-set-check"><input class="fb-done" type="checkbox">Set '+(n+1)+'</label><label>Actual reps<input class="fb-reps" type="number" min="0" step="1" inputmode="numeric" placeholder="Reps"></label><label>Load (kg)<input class="fb-load" type="number" min="0" step="0.25" inputmode="decimal" placeholder="Load"></label></div>').join("");
+      const rows=Array.from({length:sets},(_,n)=>'<div class="feedback-set" data-set="'+(n+1)+'"><label class="feedback-set-check"><input class="fb-done" type="checkbox">Set '+(n+1)+'</label><label>Actual reps<input class="fb-reps" type="number" min="0" step="1" inputmode="numeric" placeholder="Reps"></label><label class="fb-duration-wrap" style="display:none">Duration (sec)<input class="fb-duration" type="number" min="0" step="1" inputmode="numeric" placeholder="Seconds"></label><label>Load (kg)<input class="fb-load" type="number" min="0" step="0.25" inputmode="decimal" placeholder="Load"></label></div>').join("");
       return '<article class="feedback-exercise" data-exercise-id="'+si+':'+ii+'" data-exercise-name="'+escapeHtml(item.exercise)+'" data-section="'+escapeHtml(section.name)+'" data-target="'+escapeHtml(target)+'" data-timed="'+(timed>0)+'"><div class="feedback-exercise-head"><div class="feedback-exercise-title">'+escapeHtml(item.exercise)+'</div><div class="feedback-exercise-meta">'+escapeHtml(section.name)+' · Planned: '+escapeHtml(target)+' · '+sets+' set(s)</div></div>'+rows+'<div class="feedback-difficulty"><label class="feedback-field">Exercise difficulty (optional)<select class="fb-difficulty"><option value="">Not provided</option>'+Array.from({length:10},(_,n)=>'<option value="'+(n+1)+'">'+(n+1)+'/10</option>').join("")+'</select></label><label class="feedback-field" style="margin-top:8px">Exercise notes (optional)<input class="fb-notes" type="text" placeholder="Technique, modifications, etc."></label></div></article>';
     }).join("")
   ).join("");
+  document.querySelectorAll("#feedbackExercises .feedback-exercise[data-timed=\"true\"] .fb-duration-wrap").forEach(el=>el.style.display="block");
   feedbackDraft=null;$("feedbackSaveButton").disabled=true;$("feedbackSaveButton").textContent="Save pending feedback";$("feedbackPreview").style.display="none";
   $("feedbackStatus").className="api-status";$("feedbackStatus").textContent="Tick only completed sets. Partial workouts are supported.";
 }
@@ -489,9 +490,9 @@ function buildFeedbackDraft(){
     const completedSets=[];
     card.querySelectorAll(".feedback-set").forEach(row=>{
       if(!row.querySelector(".fb-done").checked)return;
-      const reps=row.querySelector(".fb-reps").value.trim(),load=row.querySelector(".fb-load").value.trim();
+      const reps=row.querySelector(".fb-reps").value.trim(),load=row.querySelector(".fb-load").value.trim(),duration=row.querySelector(".fb-duration")?.value.trim()||"";
       const entry={set:Number(row.dataset.set)};
-      if(reps!=="")entry.reps=Number(reps);if(load!=="")entry.load_kg=Number(load);
+      if(reps!=="")entry.reps=Number(reps);if(load!=="")entry.load_kg=Number(load);if(duration!=="")entry.duration_sec=Number(duration);
       completedSets.push(entry);
     });
     if(!completedSets.length)return;
