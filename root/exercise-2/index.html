@@ -152,6 +152,7 @@ button:disabled{opacity:.45;cursor:not-allowed}
     <div class="empty" id="emptyState">No workout plan is available yet.<br>Load your current plan from the database above.</div>
     <div class="actions" id="mainActions" style="display:none">
       <button class="primary" id="openTimerButton">Open workout timer</button>
+      <button class="secondary" id="restartWorkoutButton" style="display:none" title="Clear completion progress and repeat this workout">Restart workout</button>
       <button class="secondary" id="reloadButton" title="Reload current plan">Refresh plan</button>
     </div>
   </section>
@@ -382,8 +383,11 @@ function buildExecutionSteps(data){
   });
   return out;
 }
+function isLoadableWorkout(data){
+  return !!data&&["planned","active","completed"].includes(data.status)&&Array.isArray(data.sections)&&data.sections.some(s=>(s.items||[]).some(i=>!i.optional));
+}
 function renderPlan(){
-  const has=!!workout&&workout.status==="active"&&Array.isArray(workout.sections)&&workout.sections.some(s=>(s.items||[]).some(i=>!i.optional));
+  const has=isLoadableWorkout(workout);
   if(workout)syncExerciseCompletion();
   $("workoutName").textContent=has?workout.name:"No active workout";
   $("timerWorkoutName").textContent=has?workout.name:"No workout loaded";
@@ -406,7 +410,9 @@ function renderPlan(){
   $("emptyState").style.display=has?"none":"block";$("mainActions").style.display=has?"flex":"none";
   const remaining=exercises-doneCount;
   $("openTimerButton").disabled=!has||remaining===0;$("startButton").disabled=!has||remaining===0;$("reloadButton").disabled=false;
-  const tag=document.querySelector(".tag");if(tag)tag.textContent=has?(remaining===0?"ALL EXERCISES DONE":"ACTIVE PLAN"):"NO PLAN";
+  const restartButton=$("restartWorkoutButton");
+  restartButton.style.display=has&&remaining===0?"inline-block":"none";
+  const tag=document.querySelector(".tag");if(tag)tag.textContent=has?(remaining===0?"WORKOUT COMPLETED":workout.status==="planned"?"PLANNED WORKOUT":"ACTIVE PLAN"):"NO PLAN";
   document.querySelectorAll("[data-exercise-toggle]").forEach(button=>button.addEventListener("click",()=>toggleExerciseCompleted(button.dataset.exerciseToggle)));
 }
 function currentStep(){return steps[stepIndex]||null;}
@@ -521,6 +527,23 @@ async function finishWorkout(){
   alert("Workout timer completed. No workout feedback or performance data has been saved.");
   switchTab("setup");
 }
+async function restartWorkout(){
+  if(!isLoadableWorkout(workout)||currentStep())return;
+  if(!$("apiKeyInput").value.trim()){alert("Enter your private API key in Setup & Data before restarting, so the reset can be saved.");switchTab("setup");return;}
+  if(!confirm("Restart this workout from the beginning? All saved completion marks for this workout will be cleared. Your separate feedback records will not be changed."))return;
+  completedSetMap={};completedExerciseIds=new Set();
+  workout.status="active";
+  (workout.sections||[]).forEach(section=>{
+    section.progress={status:"not_started",completed_exercises:0,total_exercises:(section.items||[]).filter(item=>!item.optional).length};
+    (section.items||[]).forEach(item=>{item.progress={status:"not_started",completed_sets:[]};});
+  });
+  workout.progress={status:"not_started",completed_exercises:0,total_exercises:(workout.sections||[]).reduce((n,section)=>n+(section.items||[]).filter(item=>!item.optional).length,0),completed_sets:0};
+  renderPlan();
+  await persistPlanProgress();
+  const st=$("planStatus");
+  if(st.classList.contains("error"))return;
+  st.className="api-status success";st.textContent="Workout restarted. All exercises are ready to do again.";
+}
 function startWorkout(){
   if(!workout)return;
   if(!$("apiKeyInput").value.trim()){alert("Enter your private API key in Setup & Data before starting, so completed sets can be saved.");switchTab("setup");return;}
@@ -621,6 +644,7 @@ async function endWorkout(){
   finally{b.disabled=false;}
 }
 $("openTimerButton").addEventListener("click",()=>{switchTab("workout");});
+$("restartWorkoutButton").addEventListener("click",restartWorkout);
 $("startButton").addEventListener("click",startWorkout);
 $("pauseButton").addEventListener("click",togglePause);
 $("completeSetButton").addEventListener("click",completeCurrentSet);
@@ -787,8 +811,8 @@ async function loadCurrentPlan(){
     const latestRecovery=recoveryData?.content||{};
     window.latestRecoveryForFeedback=latestRecovery;
     const incoming=planData?.content;
-    if(!incoming||incoming.status!=="active"||!Array.isArray(incoming.sections)||!incoming.sections.some(s=>(s.items||[]).some(i=>!i.optional))){
-      workout=null;renderPlan();st.className="api-status";st.textContent="Connected, but no active workout plan is set.";
+    if(!isLoadableWorkout(incoming)){
+      workout=null;renderPlan();st.className="api-status";st.textContent="Connected, but no planned, active or completed workout is set.";
     }else{
       workout=incoming;syncExerciseCompletion();hydratePlanProgress();
       st.className="api-status success";
