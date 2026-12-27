@@ -242,7 +242,7 @@ button:disabled{opacity:.45;cursor:not-allowed}
 
 </main>
 <script>
-let workout=null,steps=[],stepIndex=-1,interval=null,paused=false,completedExerciseIds=new Set(),completionPlanKey="";
+let workout=null,steps=[],stepIndex=-1,interval=null,paused=false,completedExerciseIds=new Set(),completionPlanKey="",completedSetMap={},activeSession=null;
 let phaseStartedAt=0,stepElapsedMs=0,remainingAtResumeMs=0,sessionStartedAt=0,pausedTotalMs=0,pauseStartedAt=0,estimatedTotalSeconds=0,lastCountdownSecond=null;
 let audioCtx=null,wakeLock=null,volLockTimer=null,preferencesData=null;
 const API_ENDPOINT="https://script.google.com/macros/s/AKfycbywCeKQ1jM6_wHIDKe-hB9BUy9OotO9T8AgR8Ixz8iIMBBgcer4frlo8SuHxPcMoMnH/exec";
@@ -296,22 +296,25 @@ document.addEventListener("visibilitychange",()=>{if(document.visibilityState===
 function exercisePlanKey(data){
   return String(data?.workout_id||data?.date||"")+"|"+String(data?.name||"");
 }
+function exerciseSetTotal(section,item){return safeSetCount(item.sets??1);}
+function rebuildCompletedExerciseIds(){
+  completedExerciseIds=new Set();
+  (workout?.sections||[]).forEach((section,si)=>{if(section.optional)return;(section.items||[]).forEach((item,ii)=>{if(item.optional)return;const id=si+":"+ii,total=exerciseSetTotal(section,item),done=completedSetMap[id]||[];if(done.length>=total)completedExerciseIds.add(id);});});
+}
 function syncExerciseCompletion(){
-  const key=exercisePlanKey(workout);
-  if(key===completionPlanKey)return;
-  completionPlanKey=key;completedExerciseIds=new Set();
-  try{
-    const saved=JSON.parse(localStorage.getItem("exercise20-completed:"+key)||"[]");
-    if(Array.isArray(saved))completedExerciseIds=new Set(saved.filter(v=>typeof v==="string"));
-  }catch(e){completedExerciseIds=new Set();}
+  const key=exercisePlanKey(workout);if(key===completionPlanKey)return;
+  completionPlanKey=key;completedSetMap={};completedExerciseIds=new Set();activeSession=null;
 }
-function saveExerciseCompletion(){
-  if(!completionPlanKey)return;
-  try{localStorage.setItem("exercise20-completed:"+completionPlanKey,JSON.stringify([...completedExerciseIds]));}catch(e){}
-}
+function saveExerciseCompletion(){rebuildCompletedExerciseIds();}
 function setExerciseCompleted(id,done){
-  if(done)completedExerciseIds.add(id);else completedExerciseIds.delete(id);
-  saveExerciseCompletion();renderPlan();
+  const [si,ii]=id.split(":").map(Number),section=workout?.sections?.[si],item=section?.items?.[ii];if(!item)return;
+  const total=exerciseSetTotal(section,item);completedSetMap[id]=done?Array.from({length:total},(_,i)=>i+1):[];
+  rebuildCompletedExerciseIds();renderPlan();
+}
+function recordCompletedSet(step){
+  if(!step||step.phase!=="work")return;
+  const list=new Set(completedSetMap[step.exerciseId]||[]);list.add(Number(step.setNumber||1));completedSetMap[step.exerciseId]=[...list].sort((a,b)=>a-b);
+  rebuildCompletedExerciseIds();renderPlan();
 }
 function toggleExerciseCompleted(id){
   if(currentStep()){alert("Finish or end the active timer before changing exercise completion manually.");return;}
@@ -325,7 +328,7 @@ function buildExecutionSteps(data){
     (section.items||[]).forEach((item,ii)=>{
       if(item.optional)return;
       const id=si+":"+ii;
-      if(!completedExerciseIds.has(id))exercises.push({section,item,id});
+      if(!completedExerciseIds.has(id))exercises.push({section,item,id,completed:new Set(completedSetMap[id]||[])});
     });
   });
   exercises.forEach((entry,index)=>{
@@ -333,6 +336,7 @@ function buildExecutionSteps(data){
     const sets=safeSetCount(item.sets??1),timed=safeSeconds(item.duration_sec||item.hold_sec||0),rawReps=Number(item.reps||0),reps=Number.isFinite(rawReps)&&rawReps>0?rawReps:0;
     const estimatedWork=timed||Math.max(20,reps*4),rest=safeSeconds(item.rest_sec??data.timer_rules?.rest_sec??0);
     for(let set=1;set<=sets;set++){
+      if(entry.completed.has(set))continue;
       const prep=safeSeconds(item.prepare_sec??globalPrep);
       if(prep>0)out.push({phase:"prepare",name:"Get ready",detail:item.exercise+" · Set "+set+" of "+sets,duration:prep,estimate:prep,exerciseId:id});
       out.push({phase:"work",name:item.exercise,detail:(sets>1?"Set "+set+" of "+sets+" · ":"")+(reps?"Target "+reps+" reps":timed?"Timed hold":"Complete when ready")+(item.notes?" · "+item.notes:""),duration:timed,estimate:estimatedWork,manual:!timed,exerciseId:id,exerciseName:item.exercise,sectionName:section.name,setNumber:set,totalSets:sets,prepareDuration:prep,restDuration:rest});
@@ -456,7 +460,7 @@ function tick(){
     // This guarantees one beep per second (3, 2, 1), rather than every 100ms.
     if(lastCountdownSecond!==null&&newSecond<lastCountdownSecond&&newSecond>=1&&newSecond<=3)playSound("tick");
     lastCountdownSecond=newSecond;
-    if(remaining<=0){stepElapsedMs=Math.max(0,Number(s.duration||0)*1000);advanceStep();return;}
+    if(remaining<=0){stepElapsedMs=Math.max(0,Number(s.duration||0)*1000);advanceStep(s.phase==="work");return;}
   }
   paintTimer();
 }
@@ -466,17 +470,13 @@ function beginStep(){
   lastCountdownSecond=s.manual?null:Math.ceil(Number(s.duration||0));
   startPhaseClock();paintTimer();
 }
-function advanceStep(){
-  const previous=currentStep();
-  if(previous?.phase==="work"&&!steps.slice(stepIndex+1).some(item=>item.phase==="work"&&item.exerciseId===previous.exerciseId)){
-    if(!completedExerciseIds.has(previous.exerciseId)){
-      completedExerciseIds.add(previous.exerciseId);saveExerciseCompletion();renderPlan();
-    }
-  }
+function advanceStep(completedWork=false){
+  const previous=currentStep();if(completedWork&&previous?.phase==="work")recordCompletedSet(previous);
   stepIndex++;if(stepIndex>=steps.length){finishWorkout();return;}playSound("end");beginStep();
 }
 function finishWorkout(){
   stopClock();releaseWakeLock();stepIndex=-1;paused=false;stepElapsedMs=0;phaseStartedAt=0;sessionStartedAt=0;pausedTotalMs=0;pauseStartedAt=0;lastCountdownSecond=null;
+  if(activeSession?.status==="in_progress")writeActiveSession("completed").catch(e=>console.warn("Could not update session status",e));
   $("timerPanel").classList.remove("active");$("startButton").disabled=false;
   $("timerBar").style.width="100%";playSound("end");
   alert("Workout timer completed. No workout feedback or performance data has been saved.");
@@ -500,7 +500,7 @@ function togglePause(){
     startPhaseClock();paintTimer();
   }
 }
-function completeCurrentSet(){const s=currentStep();if(!s||s.phase!=="work"||!s.manual||paused)return;advanceStep();}
+function completeCurrentSet(){const s=currentStep();if(!s||s.phase!=="work"||!s.manual||paused)return;advanceStep(true);}
 function skipCurrentStep(){
   if(!currentStep()||paused)return;const s=currentStep();
   if(!confirm(s.phase==="rest"?"Skip this rest period?":"Skip this step ("+s.name+")?"))return;
@@ -568,9 +568,31 @@ function moveCurrentExerciseLater(){
   stepIndex--;
   advanceStep();
 }
-function endWorkout(){
-  if(!confirm("End this workout timer? No workout feedback or database data will be changed."))return;
-  stopClock();releaseWakeLock();stepIndex=-1;paused=false;sessionStartedAt=0;stepElapsedMs=0;$("timerPanel").classList.remove("active");$("startButton").disabled=false;
+async function writeActiveSession(status){
+  const apiKey=$("apiKeyInput").value.trim();if(!apiKey)throw Error("Enter your private API key in Setup & Data first.");
+  const payload={schema_version:1,status,workout_id:workout?.workout_id||exercisePlanKey(workout),workout_name:workout?.name||"Workout",plan_date:workout?.date||"",session_date:activeSession?.session_date||localDateString(),started_at:activeSession?.started_at||new Date().toISOString(),last_updated:new Date().toISOString(),completed_sets:completedSetMap};
+  await apiRequest({action:"write",path:"progress/active-session.json",content:payload,apiKey});activeSession=payload;
+}
+async function endWorkout(){
+  if(!currentStep())return;
+  const choice=prompt("End workout\n\n1 = Save progress & exit\n2 = Reset all progress\n3 = Continue workout\n\nEnter 1, 2 or 3:");
+  if(choice===null||choice.trim()==="3"||choice.trim()==="")return;
+  if(choice.trim()!=="1"&&choice.trim()!=="2"){alert("Please enter 1, 2 or 3.");return;}
+  const b=$("resetButton");b.disabled=true;
+  try{
+    if(choice.trim()==="1"){
+      await writeActiveSession("in_progress");
+      $("planStatus").textContent="Workout progress saved. You can resume it after reloading the plan.";
+      alert("Progress saved to your database. You can resume this workout later.");
+    }else{
+      completedSetMap={};rebuildCompletedExerciseIds();
+      await writeActiveSession("reset");
+      $("planStatus").textContent="Saved workout progress has been reset.";
+      alert("Workout progress reset. The plan is ready to start fresh.");
+    }
+    stopClock();releaseWakeLock();stepIndex=-1;paused=false;sessionStartedAt=0;stepElapsedMs=0;$("timerPanel").classList.remove("active");$("startButton").disabled=false;renderPlan();
+  }catch(e){alert("Could not save workout progress: "+e.message+"\n\nCheck that progress/active-session.json is included in your Apps Script API whitelist.");}
+  finally{b.disabled=false;}
 }
 $("openTimerButton").addEventListener("click",()=>{switchTab("workout");});
 $("startButton").addEventListener("click",startWorkout);
@@ -742,7 +764,7 @@ async function loadCurrentPlan(){
     if(!incoming||incoming.status!=="active"||!Array.isArray(incoming.sections)||!incoming.sections.some(s=>(s.items||[]).some(i=>!i.optional))){
       workout=null;renderPlan();st.className="api-status";st.textContent="Connected, but no active workout plan is set.";
     }else{
-      workout=incoming;renderPlan();st.className="api-status success";st.textContent="Workout and saved timer settings loaded successfully.";
+      workout=incoming;syncExerciseCompletion();try{const sessionResult=await apiRequest({action:"read",path:"progress/active-session.json",apiKey});const savedSession=sessionResult?.content;if(savedSession?.status==="in_progress"&&savedSession.workout_id===(workout.workout_id||exercisePlanKey(workout))&&savedSession.completed_sets&&typeof savedSession.completed_sets==="object"){activeSession=savedSession;completedSetMap=savedSession.completed_sets;rebuildCompletedExerciseIds();st.className="api-status success";st.textContent="Workout loaded with saved progress. Completed sets will be skipped when you resume.";}else{activeSession=savedSession||null;st.className="api-status success";st.textContent="Workout and saved timer settings loaded successfully.";}}catch(sessionError){st.className="api-status error";st.textContent="Workout loaded, but resumable progress is unavailable until progress/active-session.json is added to the Apps Script API whitelist. "+sessionError.message;}renderPlan();
     }
     preferencesData=prefData?.content||{};
     const saved=preferencesData.timer_settings||{};
