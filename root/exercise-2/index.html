@@ -12,7 +12,7 @@ button{font:inherit;cursor:pointer}.app{max-width:820px;margin:auto}.top{display
 .hero{margin-top:22px;background:linear-gradient(135deg,#172b42,#142437 60%,#163345);border:1px solid #2c4a60;border-radius:20px;padding:20px;position:relative;overflow:hidden}.hero:after{content:"";position:absolute;width:170px;height:170px;border-radius:50%;background:#4cbbe51a;right:-65px;top:-75px}.hero-top{display:flex;justify-content:space-between;gap:12px;align-items:flex-start;position:relative;z-index:1}.hero h2{font-size:22px;margin:6px 0}.date{font-size:12px;color:#b6c9d9}.tag{font-size:11px;border:1px solid #47708b;color:#bfeaff;padding:5px 8px;border-radius:8px;white-space:nowrap}.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:20px;position:relative;z-index:1}.stat{background:#09182766;border:1px solid #ffffff12;border-radius:12px;padding:11px}.stat strong{display:block;font-size:19px}.stat span{display:block;font-size:10px;color:#b4c6d7;margin-top:3px;text-transform:uppercase;letter-spacing:.6px}
 .section-head{display:flex;justify-content:space-between;align-items:center;margin:27px 2px 12px}.section-head h3{font-size:16px;margin:0}.section-head span{font-size:12px;color:var(--muted)}
 .group{background:var(--surface);border:1px solid var(--line);border-radius:16px;margin-bottom:12px;overflow:hidden}.group-head{display:flex;align-items:center;justify-content:space-between;padding:15px 16px;gap:10px}.group-title{display:flex;align-items:center;gap:10px}.group-icon{width:34px;height:34px;border-radius:10px;background:#21334b;display:grid;place-items:center;font-size:16px}.group-name{font-size:14px;font-weight:750}.group-meta{font-size:11px;color:var(--muted);margin-top:3px}.group-time{font-size:11px;color:var(--muted);white-space:nowrap}
-.exercise{padding:13px 16px;border-top:1px solid var(--line);display:flex;gap:12px;align-items:center}.exercise:first-of-type{border-top:1px solid var(--line)}.exercise-num{width:26px;height:26px;flex:0 0 26px;border-radius:8px;background:#22334a;color:#b9cce0;display:grid;place-items:center;font-size:11px;font-weight:800}.exercise-main{min-width:0;flex:1}.exercise-name{font-size:15px;font-weight:750;line-height:1.35}.exercise-note{font-size:14px;line-height:1.45;color:var(--muted);margin-top:5px}.exercise-target{font-size:14px;font-weight:850;color:var(--accent);white-space:nowrap}
+.exercise{padding:14px 16px;border-top:1px solid var(--line);display:flex;gap:12px;align-items:center}.exercise:first-of-type{border-top:1px solid var(--line)}.exercise-num{width:26px;height:26px;flex:0 0 26px;border-radius:8px;background:#22334a;color:#b9cce0;display:grid;place-items:center;font-size:11px;font-weight:800}.exercise-main{min-width:0;flex:1}.exercise-name{font-size:16px;font-weight:750;line-height:1.35}.exercise-note{font-size:16px;line-height:1.5;color:var(--text);margin-top:6px}.exercise-target{font-size:16px;font-weight:850;color:var(--accent);white-space:nowrap}.exercise.completed{background:rgba(67,214,160,.07)}.exercise.completed .exercise-name{color:var(--green)}.exercise-status{display:inline-flex;align-items:center;gap:5px;margin-top:7px;font-size:12px;color:var(--green);font-weight:750}.exercise-toggle{border:1px solid var(--line);background:var(--surface2);color:var(--text);border-radius:9px;padding:8px 10px;font-size:12px;font-weight:750;white-space:nowrap}.exercise-toggle.done{border-color:rgba(67,214,160,.4);color:var(--green);background:rgba(67,214,160,.1)}.timer-detail{font-size:18px;line-height:1.6;font-weight:700}
 .actions{display:flex;gap:10px;margin-top:20px}.primary,.secondary{border:0;border-radius:12px;padding:14px 16px;font-weight:800;font-size:14px}.primary{background:var(--accent);color:#071521;flex:1}.secondary{background:var(--surface2);border:1px solid var(--line);color:var(--text)}.primary:disabled{opacity:.4;cursor:not-allowed}
 .timer{display:none;background:var(--surface);border:1px solid var(--line);border-radius:20px;padding:22px;margin-top:18px;text-align:center}.timer.active{display:block}.timer-label{color:var(--muted);font-size:11px;letter-spacing:1px;text-transform:uppercase}.timer-name{font-size:22px;font-weight:800;margin:10px 0 5px}.timer-detail{color:var(--text);font-size:16px;line-height:1.55;font-weight:650;margin-top:8px}.clock{font-size:64px;line-height:1.1;font-weight:850;font-variant-numeric:tabular-nums;color:var(--accent);margin:24px 0 16px}.bar{height:7px;background:#2a3a50;border-radius:9px;overflow:hidden}.bar>div{height:100%;width:0;background:var(--accent);transition:width .2s,background-color .2s}.timer-controls{display:flex;gap:9px;margin-top:20px}.timer-controls button{flex:1}.timer-progress{font-size:12px;color:var(--muted);margin-top:15px}.upcoming-box{margin-top:18px;padding:14px 15px;border:1px solid #28516a;background:rgba(56,189,248,.09);border-radius:12px;text-align:left}
 .upcoming-title{font-size:12px;font-weight:850;letter-spacing:.7px;text-transform:uppercase;color:var(--accent);margin-bottom:8px}
@@ -242,7 +242,7 @@ button:disabled{opacity:.45;cursor:not-allowed}
 
 </main>
 <script>
-let workout=null,steps=[],stepIndex=-1,interval=null,paused=false;
+let workout=null,steps=[],stepIndex=-1,interval=null,paused=false,completedExerciseIds=new Set(),completionPlanKey="";
 let phaseStartedAt=0,stepElapsedMs=0,remainingAtResumeMs=0,sessionStartedAt=0,pausedTotalMs=0,pauseStartedAt=0,estimatedTotalSeconds=0,lastCountdownSecond=null;
 let audioCtx=null,wakeLock=null,volLockTimer=null,preferencesData=null;
 const API_ENDPOINT="https://script.google.com/macros/s/AKfycbywCeKQ1jM6_wHIDKe-hB9BUy9OotO9T8AgR8Ixz8iIMBBgcer4frlo8SuHxPcMoMnH/exec";
@@ -293,45 +293,79 @@ async function requestWakeLock(){if(!("wakeLock"in navigator))return;try{wakeLoc
 async function releaseWakeLock(){if(wakeLock){try{await wakeLock.release();}catch(e){}wakeLock=null;}}
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"&&currentStep()&&!paused)requestWakeLock();});
 
+function exercisePlanKey(data){
+  return String(data?.workout_id||data?.date||"")+"|"+String(data?.name||"");
+}
+function syncExerciseCompletion(){
+  const key=exercisePlanKey(workout);
+  if(key===completionPlanKey)return;
+  completionPlanKey=key;completedExerciseIds=new Set();
+  try{
+    const saved=JSON.parse(localStorage.getItem("exercise20-completed:"+key)||"[]");
+    if(Array.isArray(saved))completedExerciseIds=new Set(saved.filter(v=>typeof v==="string"));
+  }catch(e){completedExerciseIds=new Set();}
+}
+function saveExerciseCompletion(){
+  if(!completionPlanKey)return;
+  try{localStorage.setItem("exercise20-completed:"+completionPlanKey,JSON.stringify([...completedExerciseIds]));}catch(e){}
+}
+function setExerciseCompleted(id,done){
+  if(done)completedExerciseIds.add(id);else completedExerciseIds.delete(id);
+  saveExerciseCompletion();renderPlan();
+}
+function toggleExerciseCompleted(id){
+  if(currentStep()){alert("Finish or end the active timer before changing exercise completion manually.");return;}
+  setExerciseCompleted(id,!completedExerciseIds.has(id));
+}
 function buildExecutionSteps(data){
   const out=[],globalPrep=safeSeconds(data.timer_rules?.prepare_sec??0),includeFinalRest=data.timer_rules?.rest_after_final_set===true;
+  const exercises=[];
   (data.sections||[]).forEach((section,si)=>{
     if(section.optional)return;
     (section.items||[]).forEach((item,ii)=>{
       if(item.optional)return;
-      const id=si+":"+ii,sets=safeSetCount(item.sets??1),timed=safeSeconds(item.duration_sec||item.hold_sec||0),rawReps=Number(item.reps||0),reps=Number.isFinite(rawReps)&&rawReps>0?rawReps:0;
-      const estimatedWork=timed||Math.max(20,reps*4);
-      for(let set=1;set<=sets;set++){
-        const prep=safeSeconds(item.prepare_sec??globalPrep);
-        if(prep>0)out.push({phase:"prepare",name:"Get ready",detail:item.exercise+" · Set "+set+" of "+sets,duration:prep,estimate:prep,exerciseId:id});
-        out.push({phase:"work",name:item.exercise,detail:(sets>1?"Set "+set+" of "+sets+" · ":"")+(reps?"Target "+reps+" reps":timed?"Timed hold":"Complete when ready")+(item.notes?" · "+item.notes:""),duration:timed,estimate:estimatedWork,manual:!timed,exerciseId:id,exerciseName:item.exercise,sectionName:section.name,setNumber:set,totalSets:sets,prepareDuration:prep,restDuration:safeSeconds(item.rest_sec||0)});
-        const rest=safeSeconds(item.rest_sec||0);
-        if(rest>0&&(set<sets||includeFinalRest))out.push({phase:"rest",name:"Rest",detail:"Recovery before the next set",duration:rest,estimate:rest,exerciseId:id,exerciseName:item.exercise});
-      }
+      const id=si+":"+ii;
+      if(!completedExerciseIds.has(id))exercises.push({section,item,id});
     });
+  });
+  exercises.forEach((entry,index)=>{
+    const {section,item,id}=entry,next=exercises[index+1]||null;
+    const sets=safeSetCount(item.sets??1),timed=safeSeconds(item.duration_sec||item.hold_sec||0),rawReps=Number(item.reps||0),reps=Number.isFinite(rawReps)&&rawReps>0?rawReps:0;
+    const estimatedWork=timed||Math.max(20,reps*4),rest=safeSeconds(item.rest_sec??data.timer_rules?.rest_sec??0);
+    for(let set=1;set<=sets;set++){
+      const prep=safeSeconds(item.prepare_sec??globalPrep);
+      if(prep>0)out.push({phase:"prepare",name:"Get ready",detail:item.exercise+" · Set "+set+" of "+sets,duration:prep,estimate:prep,exerciseId:id});
+      out.push({phase:"work",name:item.exercise,detail:(sets>1?"Set "+set+" of "+sets+" · ":"")+(reps?"Target "+reps+" reps":timed?"Timed hold":"Complete when ready")+(item.notes?" · "+item.notes:""),duration:timed,estimate:estimatedWork,manual:!timed,exerciseId:id,exerciseName:item.exercise,sectionName:section.name,setNumber:set,totalSets:sets,prepareDuration:prep,restDuration:rest});
+      const needsRest=rest>0&&(set<sets||!!next||includeFinalRest);
+      if(needsRest)out.push({phase:"rest",name:"Rest",detail:"",duration:rest,estimate:rest,exerciseId:id,exerciseName:item.exercise,setNumber:set,totalSets:sets,nextExerciseName:next?.item.exercise||""});
+    }
   });
   return out;
 }
 function renderPlan(){
   const has=!!workout&&workout.status==="active"&&Array.isArray(workout.sections)&&workout.sections.some(s=>(s.items||[]).some(i=>!i.optional));
+  if(workout)syncExerciseCompletion();
   $("workoutName").textContent=has?workout.name:"No active workout";
   $("timerWorkoutName").textContent=has?workout.name:"No workout loaded";
   $("workoutDate").textContent=has?(workout.date||"Current plan"):"Load your current plan from the database";
   $("timerWorkoutDate").textContent=has?(workout.date||"Workout session"):"Workout session";
   $("duration").textContent=has?(workout.target_duration_min||60)+" min":"—";
-  const sections=has?workout.sections:[];let exercises=0,sets=0;
-  $("planSections").innerHTML=sections.map(section=>{
+  const sections=has?workout.sections:[];let exercises=0,sets=0,doneCount=0;
+  $("planSections").innerHTML=sections.map((section,si)=>{
     const items=(section.items||[]).filter(i=>!i.optional);exercises+=items.length;sets+=items.reduce((n,i)=>n+safeSetCount(i.sets??1),0);
-    const rows=items.map((item,i)=>{
+    const rows=items.map((item,ii)=>{
+      const id=si+":"+ii,done=completedExerciseIds.has(id);if(done)doneCount++;
       const target=item.duration_sec||item.hold_sec?fmt(item.duration_sec||item.hold_sec):(item.sets||1)+" × "+(item.reps||"—");
-      return '<div class="exercise"><div class="exercise-num">'+(i+1)+'</div><div class="exercise-main"><div class="exercise-name">'+escapeHtml(item.exercise)+'</div><div class="exercise-note">'+escapeHtml(item.notes||"")+'</div></div><div class="exercise-target">'+target+'</div></div>';
+      return '<div class="exercise'+(done?' completed':'')+'"><div class="exercise-num">'+(ii+1)+'</div><div class="exercise-main"><div class="exercise-name">'+escapeHtml(item.exercise)+'</div><div class="exercise-note">'+escapeHtml(item.notes||"")+'</div>'+(done?'<div class="exercise-status">✓ Completed</div>':'')+'</div><div class="exercise-target">'+target+'</div><button class="exercise-toggle'+(done?' done':'')+'" data-exercise-toggle="'+id+'" '+(currentStep()?'disabled':'')+'>'+(done?'Undo':'Mark done')+'</button></div>';
     }).join("");
     return '<section class="group"><div class="group-head"><div class="group-title"><div class="group-icon">'+escapeHtml(section.icon||"•")+'</div><div><div class="group-name">'+escapeHtml(section.name)+'</div><div class="group-meta">'+items.length+' exercises</div></div></div><div class="group-time">'+items.reduce((n,i)=>n+Math.max(1,Number(i.sets||1)),0)+' sets</div></div>'+rows+'</section>';
   }).join("");
-  $("exerciseCount").textContent=has?exercises:"—";$("setCount").textContent=has?sets:"—";$("sectionCount").textContent=sections.length+" sections";
+  $("exerciseCount").textContent=has?exercises:"—";$("setCount").textContent=has?sets:"—";$("sectionCount").textContent=has?(sections.length+" sections · "+doneCount+"/"+exercises+" completed"): "—";
   $("emptyState").style.display=has?"none":"block";$("mainActions").style.display=has?"flex":"none";
-  $("openTimerButton").disabled=!has;$("startButton").disabled=!has;$("reloadButton").disabled=false;
-  const tag=document.querySelector(".tag");if(tag)tag.textContent=has?"ACTIVE PLAN":"NO PLAN";
+  const remaining=exercises-doneCount;
+  $("openTimerButton").disabled=!has||remaining===0;$("startButton").disabled=!has||remaining===0;$("reloadButton").disabled=false;
+  const tag=document.querySelector(".tag");if(tag)tag.textContent=has?(remaining===0?"ALL EXERCISES DONE":"ACTIVE PLAN"):"NO PLAN";
+  document.querySelectorAll("[data-exercise-toggle]").forEach(button=>button.addEventListener("click",()=>toggleExerciseCompleted(button.dataset.exerciseToggle)));
 }
 function currentStep(){return steps[stepIndex]||null;}
 function stopClock(){if(interval)clearInterval(interval);interval=null;}
@@ -366,7 +400,11 @@ function paintTimer(){
   const stepElapsed=currentStepElapsed();
   const remaining=currentStepRemaining();
   $("phaseLabel").textContent=paused?"PAUSED":s.phase==="prepare"?"GET READY":s.phase==="rest"?"REST":s.manual?"COMPLETE SET WHEN READY":"TIMED HOLD";
-  $("activeExercise").textContent=s.name;$("activeDetail").textContent=s.detail;
+  $("activeExercise").textContent=s.phase==="rest"?(s.exerciseName||"Rest"):s.name;
+  if(s.phase==="rest"){
+    const remainingSets=Math.max(0,Number(s.totalSets||0)-Number(s.setNumber||0));
+    $("activeDetail").textContent=(s.exerciseName||"Current exercise")+" · Set "+s.setNumber+"/"+s.totalSets+" completed · "+remainingSets+" sets remaining"+(s.nextExerciseName?" · Next: "+s.nextExerciseName:"");
+  }else $("activeDetail").textContent=s.detail;
   $("clock").textContent=s.manual?fmt(stepElapsed/1000):fmt(remaining/1000);
   const pct=s.manual?0:s.duration?Math.min(100,Math.max(0,(stepElapsed/(s.duration*1000))*100)):0;
   $("timerBar").style.width=pct+"%";
@@ -428,7 +466,15 @@ function beginStep(){
   lastCountdownSecond=s.manual?null:Math.ceil(Number(s.duration||0));
   startPhaseClock();paintTimer();
 }
-function advanceStep(){stepIndex++;if(stepIndex>=steps.length){finishWorkout();return;}playSound("end");beginStep();}
+function advanceStep(){
+  const previous=currentStep();
+  if(previous?.phase==="work"&&!steps.slice(stepIndex+1).some(item=>item.phase==="work"&&item.exerciseId===previous.exerciseId)){
+    if(!completedExerciseIds.has(previous.exerciseId)){
+      completedExerciseIds.add(previous.exerciseId);saveExerciseCompletion();renderPlan();
+    }
+  }
+  stepIndex++;if(stepIndex>=steps.length){finishWorkout();return;}playSound("end");beginStep();
+}
 function finishWorkout(){
   stopClock();releaseWakeLock();stepIndex=-1;paused=false;stepElapsedMs=0;phaseStartedAt=0;sessionStartedAt=0;pausedTotalMs=0;pauseStartedAt=0;lastCountdownSecond=null;
   $("timerPanel").classList.remove("active");$("startButton").disabled=false;
@@ -437,7 +483,7 @@ function finishWorkout(){
   switchTab("setup");
 }
 function startWorkout(){
-  if(!workout)return;ensureAudio();steps=buildExecutionSteps(workout);if(!steps.length)return;
+  if(!workout)return;syncExerciseCompletion();ensureAudio();steps=buildExecutionSteps(workout);if(!steps.length){alert("All exercises in this workout are already marked complete.");return;}
   estimatedTotalSeconds=steps.reduce((n,s)=>n+s.estimate,0);stepIndex=-1;sessionStartedAt=Date.now();pausedTotalMs=0;pauseStartedAt=0;
   $("timerPanel").classList.add("active");$("startButton").disabled=true;requestWakeLock();advanceStep();
 }
@@ -501,7 +547,7 @@ function moveCurrentExerciseLater(){
     const nextWork=steps[nextWorkIndex];
     let insertAt=nextWorkIndex;
     while(insertAt<steps.length&&steps[insertAt].exerciseId===nextId)insertAt++;
-    const restSeconds=safeSeconds(nextWork.restDuration||s.restDuration||0);
+    const restSeconds=safeSeconds(nextWork.restDuration||s.restDuration||60);
     const transition=[];
     if(restSeconds>0){
       transition.push({
