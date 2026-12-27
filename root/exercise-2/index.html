@@ -511,16 +511,19 @@ function advanceStep(completedWork=false){
   const previous=currentStep();if(completedWork&&previous?.phase==="work")recordCompletedSet(previous);
   stepIndex++;if(stepIndex>=steps.length){finishWorkout();return;}playSound("end");beginStep();
 }
-function finishWorkout(){
+async function finishWorkout(){
   stopClock();releaseWakeLock();stepIndex=-1;paused=false;stepElapsedMs=0;phaseStartedAt=0;sessionStartedAt=0;pausedTotalMs=0;pauseStartedAt=0;lastCountdownSecond=null;
-
   $("timerPanel").classList.remove("active");$("startButton").disabled=false;
   $("timerBar").style.width="100%";playSound("end");
+  try{await progressSaveQueue;$("planStatus").className="api-status success";$("planStatus").textContent="Workout completed. All completed sets have been saved to the current plan.";}
+  catch(e){$("planStatus").className="api-status error";$("planStatus").textContent="Workout finished, but the latest progress could not be saved: "+e.message;}
   alert("Workout timer completed. No workout feedback or performance data has been saved.");
   switchTab("setup");
 }
 function startWorkout(){
-  if(!workout)return;syncExerciseCompletion();ensureAudio();steps=buildExecutionSteps(workout);if(!steps.length){alert("All exercises in this workout are already marked complete.");return;}
+  if(!workout)return;
+  if(!$("apiKeyInput").value.trim()){alert("Enter your private API key in Setup & Data before starting, so completed sets can be saved.");switchTab("setup");return;}
+  syncExerciseCompletion();ensureAudio();steps=buildExecutionSteps(workout);if(!steps.length){alert("All exercises in this workout are already marked complete.");return;}
   estimatedTotalSeconds=steps.reduce((n,s)=>n+s.estimate,0);stepIndex=-1;sessionStartedAt=Date.now();pausedTotalMs=0;pauseStartedAt=0;
   $("timerPanel").classList.add("active");$("startButton").disabled=true;requestWakeLock();advanceStep();
 }
