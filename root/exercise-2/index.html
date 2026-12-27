@@ -353,6 +353,7 @@ function recordCompletedSet(step){
 }
 function toggleExerciseCompleted(id){
   if(currentStep()){alert("Finish or end the active timer before changing exercise completion manually.");return;}
+  if(!$("apiKeyInput").value.trim()){alert("Enter your private API key in Setup & Data before changing completion progress.");return;}
   setExerciseCompleted(id,!completedExerciseIds.has(id));
 }
 function buildExecutionSteps(data){
